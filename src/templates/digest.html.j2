@@ -687,17 +687,6 @@
                         <span class="skill-tag skill-missing">+ {{ skill }}</span>
                         {% endfor %}
                     </div>
-
-                    <!-- Summary -->
-                    {% if job.description_summary %}
-                    <div class="job-summary">
-                        <ul>
-                            {% for line in job.description_summary %}
-                            <li>{{ line }}</li>
-                            {% endfor %}
-                        </ul>
-                    </div>
-                    {% endif %}
                 </div>
 
                 <div class="job-card-bottom">

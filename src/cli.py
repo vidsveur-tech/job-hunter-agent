@@ -111,7 +111,6 @@ def run_job_hunt(
 
     # 6. Генерация отчетов
     tracker_path = reporter.generate_tracker_md(all_stored_jobs, stats)
-    digest_md_path = reporter.generate_daily_digest_md(new_jobs, updated_jobs, len(scored_jobs))
     digest_html_path = reporter.generate_daily_digest_html(all_stored_jobs, new_jobs, updated_jobs, len(scored_jobs), stats=stats)
 
     # Вывод результатов в консоль
@@ -126,16 +125,15 @@ def run_job_hunt(
 
     console.print(f"\n[bold green]✓ Готово![/bold green]")
     console.print(f"📄 Трекер вакансий (в IDE): [cyan]{tracker_path}[/cyan]")
-    console.print(f"📝 MD-дайджест: [cyan]{digest_md_path}[/cyan]")
     console.print(f"🌐 HTML-дайджест (в браузере): [cyan]{digest_html_path}[/cyan]")
 
 
 @app.command(name="digest")
 def generate_digest_command(
     config_file: Optional[Path] = typer.Option(None, "--config", "-c", help="Путь к YAML-профилю поиска"),
-    format: str = typer.Option("all", "--format", "-f", help="Формат: md, html или all"),
+    format: str = typer.Option("html", "--format", "-f", help="Формат: html, md или all"),
 ):
-    """Пересчитывает Match Score и регионы вакансий, перегенерирует MD и HTML дайджесты из базы данных."""
+    """Пересчитывает Match Score и регионы вакансий, перегенерирует HTML дайджест и трекер из базы данных."""
     profile = load_search_profile(config_file)
     db = JobDatabase(settings.db_path)
     scorer = JobScorer(profile)
