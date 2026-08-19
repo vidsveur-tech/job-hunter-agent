@@ -62,7 +62,9 @@
 
 ### Дедупликация (Canonical Hash)
 Чтобы одна и та же вакансия с разных площадок не дублировалась, вычисляется детерминированный 16-значный SHA256-хэш:
-$$\text{ID} = \text{SHA256}(\text{normalized}(\text{company}) + \text{"::"} + \text{normalized}(\text{title}) + \text{"::"} + \text{external\_id})[:16]$$
+```python
+ID = SHA256(f"{normalized(company)}::{normalized(title)}::{external_id}")[:16]
+```
 
 ### Локальная база данных (`data/jobs.db`)
 Все вакансии индексируются в локальной SQLite базе данных. В ней хранятся:
