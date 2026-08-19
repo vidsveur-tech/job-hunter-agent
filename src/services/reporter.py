@@ -74,6 +74,7 @@ class JobReporter:
         updated_jobs: List[JobPosting],
         total_found: int,
         date_str: Optional[str] = None,
+        stats: Optional[Dict[str, int]] = None,
     ) -> Path:
         """Генерирует автономный HTML-дайджест с современным UI."""
         today = date_str or datetime.now().strftime("%Y-%m-%d")
@@ -83,6 +84,7 @@ class JobReporter:
             new_jobs=new_jobs,
             updated_jobs=updated_jobs,
             total_found=total_found,
+            stats=stats or {},
             region_counts=self._calculate_region_counts(all_jobs),
             date_str=today,
             generated_at=datetime.now().strftime("%Y-%m-%d %H:%M:%S"),

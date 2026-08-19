@@ -112,7 +112,7 @@ def run_job_hunt(
     # 6. Генерация отчетов
     tracker_path = reporter.generate_tracker_md(all_stored_jobs, stats)
     digest_md_path = reporter.generate_daily_digest_md(new_jobs, updated_jobs, len(scored_jobs))
-    digest_html_path = reporter.generate_daily_digest_html(all_stored_jobs, new_jobs, updated_jobs, len(scored_jobs))
+    digest_html_path = reporter.generate_daily_digest_html(all_stored_jobs, new_jobs, updated_jobs, len(scored_jobs), stats=stats)
 
     # Вывод результатов в консоль
     table = Table(title="📊 Итоги обработки вакансий")
@@ -161,7 +161,7 @@ def generate_digest_command(
         console.print(f"[green]✓ MD-дайджест сгенерирован:[/green] {md_p}")
 
     if format in ["html", "all"]:
-        html_p = reporter.generate_daily_digest_html(all_jobs, all_jobs, [], len(all_jobs))
+        html_p = reporter.generate_daily_digest_html(all_jobs, all_jobs, [], len(all_jobs), stats=stats)
         console.print(f"[green]✓ HTML-дайджест сгенерирован:[/green] {html_p}")
 
     tracker_p = reporter.generate_tracker_md(all_jobs, stats)
