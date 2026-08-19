@@ -5,6 +5,9 @@ from src.fetchers.remoteok import RemoteOKFetcher
 from src.fetchers.jobicy import JobicyFetcher
 from src.fetchers.adzuna import AdzunaFetcher
 from src.fetchers.jsearch import JSearchFetcher
+from src.fetchers.epam import EPAMFetcher
+from src.fetchers.miro import MiroFetcher
+from src.fetchers.jetbrains import JetBrainsFetcher
 from src.models.config_models import SearchProfile
 
 
@@ -21,6 +24,18 @@ def test_fetcher_configurations():
 
     jobicy = JobicyFetcher()
     assert jobicy.is_configured is True
+
+    epam = EPAMFetcher()
+    assert epam.is_configured is True
+    assert epam.is_free is True
+
+    miro = MiroFetcher()
+    assert miro.is_configured is True
+    assert miro.is_free is True
+
+    jetbrains = JetBrainsFetcher()
+    assert jetbrains.is_configured is True
+    assert jetbrains.is_free is True
 
     adzuna = AdzunaFetcher()
     # Без ключей в .env должен быть False
@@ -55,3 +70,65 @@ def test_hh_parser():
     assert job.salary.from_amount == 3000
     assert job.salary.to_amount == 4500
     assert job.salary.currency == "USD"
+
+
+def test_epam_parser():
+    fetcher = EPAMFetcher()
+    raw_item = {
+        "uid": "blt05we3p1iy1slpptg",
+        "name": "Lead Test Automation Engineer in Python",
+        "country": [{"name": "Kazakhstan"}, {"name": "Armenia"}],
+        "vacancy_type": "Remote",
+        "skills": ["Automated Testing in Python", "SQL"],
+        "category": {
+            "responsibilities": ["Design test strategy", "Lead QA team"],
+            "requirements": ["5+ years experience", "Python automation expertise"],
+        },
+        "seo": {
+            "url": "/en/vacancy/lead-test-automation-engineer-in-python",
+            "title": "Lead Test Automation Engineer in Python",
+        },
+        "created_at": "2026-08-14T14:44:41.803Z",
+    }
+
+    job = fetcher._parse_item(raw_item)
+    assert job is not None
+    assert job.external_id == "blt05we3p1iy1slpptg"
+    assert job.title == "Lead Test Automation Engineer in Python"
+    assert job.company == "EPAM Systems"
+    assert "Kazakhstan" in job.location
+    assert job.is_remote is True
+    assert "https://careers.epam.com/en/vacancy/lead-test-automation-engineer-in-python" in job.direct_url
+    assert "Python automation expertise" in job.description_full
+
+
+def test_jetbrains_parser():
+    fetcher = JetBrainsFetcher()
+    raw_item = {
+        "id": 4947673101,
+        "title": "QA Automation Engineer (IDEA Ultimate QA)",
+        "location": {
+            "name": "Belgrade, Serbia; Berlin, Germany; Prague, Czech Republic; Remote, Germany; Yerevan, Armenia"
+        },
+        "metadata": [
+            {"name": "Job Category", "value": "QA"},
+            {"name": "Team", "value": "IntelliJ IDEA"}
+        ],
+        "departments": [{"name": "IDEA Ultimate QA"}],
+        "offices": [
+            {"name": "Armenia", "id": 4029421101},
+            {"name": "Czech Republic", "id": 4029428101}
+        ]
+    }
+
+    job = fetcher._parse_item(raw_item)
+    assert job is not None
+    assert job.external_id == "4947673101"
+    assert job.title == "QA Automation Engineer (IDEA Ultimate QA)"
+    assert job.company == "JetBrains"
+    assert "Armenia" in job.location
+    assert job.is_remote is True
+    assert "https://job-boards.eu.greenhouse.io/jetbrains/jobs/4947673101" in job.direct_url
+    assert "IntelliJ IDEA" in job.description_full
+
+

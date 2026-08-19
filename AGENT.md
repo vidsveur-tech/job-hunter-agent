@@ -19,10 +19,11 @@
 * **Формат:** Строго **Remote (Удаленно)**. Исключать Hybrid и Onsite (если явно не указано обратное в `search_profile.yaml`).
 * **Языки:** Русский (RU) и Английский (EN).
 * **Целевые регионы:**
-  * **Центральная Азия / СНГ:** Казахстан, Узбекистан и др. (HeadHunter API / `area=40`).
-  * **Австралия и Новая Зеландия (ANZ):** Adzuna (`au`, `nz`), JSearch/SEEK.
-  * **Юго-Восточная и Восточная Азия (APAC):** Сингапур, Гонконг, Малайзия, Филиппины, Таиланд (JSearch / JobStreet / Jobsdb / Adzuna).
-  * **Европа и Global Remote:** Arbeitnow, RemoteOK, Himalayas, Adzuna, JSearch (LinkedIn, Indeed, Glassdoor).
+  * **Центральная Азия / СНГ:** Казахстан, Узбекистан и др. (HeadHunter API / `area=40`, EPAM Careers API, JetBrains Careers).
+  * **Австралия и Новая Зеландия (ANZ):** Adzuna (`au`, `nz`), JSearch/SEEK, Miro Careers.
+  * **Юго-Восточная и Восточная Азия (APAC):** Сингапур, Гонконг, Малайзия, Филиппины, Таиланд (JSearch / JobStreet / Jobsdb / Adzuna, EPAM, Miro).
+  * **Европа и Global Remote:** JetBrains, EPAM Systems, Miro, Arbeitnow, RemoteOK, Himalayas, Adzuna, JSearch (LinkedIn, Indeed, Glassdoor).
+  * **Точечный поиск по компаниям (Targeted Search):** JetBrains (`jetbrains.com/careers`), EPAM Systems (`careers.epam.com`), Miro (`miro.com/careers/open-positions/`).
 
 ---
 

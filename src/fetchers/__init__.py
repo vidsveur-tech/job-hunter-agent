@@ -6,6 +6,9 @@ from .jobicy import JobicyFetcher
 from .himalayas import HimalayasFetcher
 from .adzuna import AdzunaFetcher
 from .jsearch import JSearchFetcher
+from .epam import EPAMFetcher
+from .miro import MiroFetcher
+from .jetbrains import JetBrainsFetcher
 
 __all__ = [
     "BaseJobFetcher",
@@ -16,4 +19,9 @@ __all__ = [
     "HimalayasFetcher",
     "AdzunaFetcher",
     "JSearchFetcher",
+    "EPAMFetcher",
+    "MiroFetcher",
+    "JetBrainsFetcher",
 ]
+
+

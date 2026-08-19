@@ -624,6 +624,8 @@
                 <button class="tab-btn" data-filter="russia">🇷🇺 Россия ({{ region_counts.russia }})</button>
                 <button class="tab-btn" data-filter="europe">🇪🇺 Европа ({{ region_counts.europe }})</button>
                 <button class="tab-btn" data-filter="cis_kz">🇰🇿 СНГ ({{ region_counts.cis_kz }})</button>
+                {% if region_counts.asia %}<button class="tab-btn" data-filter="asia">🌏 Азия ({{ region_counts.asia }})</button>{% endif %}
+                {% if region_counts.australia %}<button class="tab-btn" data-filter="australia">🇦🇺 Австралия ({{ region_counts.australia }})</button>{% endif %}
                 <button class="tab-btn" data-filter="global">🌐 Global ({{ region_counts.global }})</button>
                 <button class="tab-btn" data-filter="high-match">🎯 Топ 70%+</button>
             </div>

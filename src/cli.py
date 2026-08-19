@@ -17,6 +17,9 @@ from src.fetchers import (
     HimalayasFetcher,
     AdzunaFetcher,
     JSearchFetcher,
+    EPAMFetcher,
+    MiroFetcher,
+    JetBrainsFetcher,
 )
 from src.models.job import JobPosting, JobStatus
 from src.services.scorer import JobScorer
@@ -41,6 +44,9 @@ async def _fetch_all_jobs(profile) -> List[JobPosting]:
         HimalayasFetcher(),
         AdzunaFetcher(),
         JSearchFetcher(),
+        EPAMFetcher(),
+        MiroFetcher(),
+        JetBrainsFetcher(),
     ]
 
     tasks = []

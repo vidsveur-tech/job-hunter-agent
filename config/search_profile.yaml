@@ -6,7 +6,9 @@ search_profile:
       - "Quality Assurance"
       - "Тестировщик"
       - "Test Engineer"
+      - "Test Automation"
       - "AQA"
+      - "SDET"
       - "tester"
     role_modifiers: # Дополнительные уточняющие слова для ролей
       - "engineer"

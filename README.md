@@ -34,6 +34,9 @@
 
 | Источник | API Эндпоинт | Регионы | Тип доступа |
 | :--- | :--- | :--- | :--- |
+| **JetBrains** | `https://resources.jetbrains.com/storage/greenhouse/greenhouse-data.json` | Европа (Германия, Сербия, Польша, Армения, Кипр и др.), Remote | Открытый JSON Data Feed (бесплатно) |
+| **EPAM Systems** | `https://careers.epam.com/api/jobs/v2/search/careers-i18n` | Казахстан, СНГ, Европа, Global Remote | Официальный Careers REST API (бесплатно) |
+| **Miro** | `https://miro.com/careers/open-positions/` | Европа, APAC, Global Remote | Парсер открытых позиций компании (бесплатно) |
 | **Arbeitnow** | `https://www.arbeitnow.com/api/job-board-api` | Европа, Global Remote | Открытый JSON API (бесплатно) |
 | **RemoteOK** | `https://remoteok.com/api` | Worldwide Remote (Engineering / QA) | Открытый JSON-фид (бесплатно) |
 | **Jobicy** | `https://jobicy.com/api/v2/remote-jobs` | Worldwide Remote | Открытый REST API (бесплатно) |
@@ -42,7 +45,7 @@
 | **Adzuna** | `https://api.adzuna.com/v1/api/jobs/{country}/search` | Австралия (`au`), NZ (`nz`), Сингапур (`sg`), UK, US | Developer Tier (`ADZUNA_APP_ID/KEY`) |
 | **JSearch (RapidAPI)** | `https://jsearch.p.rapidapi.com/search` | Агрегатор **SEEK, JobStreet, LinkedIn, Indeed, Glassdoor** | RapidAPI Key (`RAPIDAPI_KEY`) |
 
-> 💡 **Автоопределение ключей:** Если API-ключи для Adzuna или JSearch не указаны в `.env`, коннекторы автоматически пропускаются без ошибок, а опрос продолжается по всем бесплатным источникам.
+> 💡 **Автоопределение ключей:** Открытые источники и целевые компании (JetBrains, EPAM, Miro, Arbeitnow, RemoteOK, Jobicy, Himalayas) работают «из коробки» без необходимости настройки API-ключей. Adzuna и JSearch подключаются опционально при наличии ключей в `.env`.
 
 ---
 
