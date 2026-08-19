@@ -101,7 +101,16 @@ class JobStatus(str, Enum):
         if applied_url and applied_url.strip().startswith("http"):
             return cls.APPLIED
 
-        # 5. Закладки
+        # 5. Пропуск / Архив (подозрительно, низкая зарплата, пропуск)
+        if any(w in notes_lower for w in [
+            "пропуск", "подозрительн", "низкая зарплата", "очень низкая зарплата",
+            "маленькая зарплата", "низкая зп", "маленькая зп", "не интересует", "не подходит"
+        ]):
+            # Но если пользователь явно написал "Отправила резюме", то отправка в приоритете
+            if not is_applied_action:
+                return cls.ARCHIVED
+
+        # 6. Закладки
         if any(w in notes_lower for w in ["закладк", "сохранил", "bookmark"]):
             return cls.BOOKMARKED
 

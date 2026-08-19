@@ -16,7 +16,7 @@
 
 ## 📊 Сводка по статусам и регионам
 * **Всего отслеживается:** {{ stats.total }}
-* **Новые:** {{ stats.new | default(0) }} | **В закладках:** {{ stats.bookmarked | default(0) }} | **Отклики:** {{ stats.applied | default(0) }} | **Собеседования:** {{ stats.interview | default(0) }} | **Офферы:** {{ stats.offer | default(0) }} | **Отказы:** {{ stats.rejected | default(0) }}
+* **Новые:** {{ stats.new | default(0) }} | **В закладках:** {{ stats.bookmarked | default(0) }} | **Отклики:** {{ stats.applied | default(0) }} | **Собеседования:** {{ stats.interview | default(0) }} | **Офферы:** {{ stats.offer | default(0) }} | **Отказы:** {{ stats.rejected | default(0) }} | **Пропуски:** {{ stats.archived | default(0) }}
 
 **По регионам:**
 * 🇷🇺 Россия: {{ region_counts.russia | default(0) }} | 🇰🇿 СНГ и Казахстан (без РФ): {{ region_counts.cis_kz | default(0) }} | 🇪🇺 Европа: {{ region_counts.europe | default(0) }} | 🌏 Азия: {{ region_counts.asia | default(0) }} | 🇦🇺 Австралия & ANZ: {{ region_counts.australia | default(0) }} | 🌐 Global: {{ region_counts.global | default(0) }}

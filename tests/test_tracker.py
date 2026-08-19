@@ -86,6 +86,13 @@ def test_infer_status_from_notes():
     assert JobStatus.infer_status("[ ]", "19.08 надо отправить резюме") == JobStatus.NEW
     assert JobStatus.infer_status("[ ]", "нужно откликнуться") == JobStatus.NEW
 
-    # 4. Явная иконка пользователя имеет приоритет
+    # 4. Пропуск / Скрыть (подозрительно, низкая зарплата, не интересует)
+    assert JobStatus.infer_status("[ ]", "19.08 Очень низкая зарплата") == JobStatus.ARCHIVED
+    assert JobStatus.infer_status("[ ]", "19.08 Низкая зарплата (нижняя планка)") == JobStatus.ARCHIVED
+    assert JobStatus.infer_status("[ ]", "тестировать реальные подписки. подозрительно") == JobStatus.ARCHIVED
+    assert JobStatus.infer_status("[ ]", "Не интересует беттинг") == JobStatus.ARCHIVED
+
+    # 5. Явная иконка пользователя имеет приоритет
     assert JobStatus.infer_status("[⭐]", "19.08 Отправила резюме") == JobStatus.BOOKMARKED
     assert JobStatus.infer_status("[❌]", "19.08 надо отправить резюме") == JobStatus.REJECTED
+    assert JobStatus.infer_status("[📨]", "19.08 Очень низкая зарплата") == JobStatus.APPLIED
