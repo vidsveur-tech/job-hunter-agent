@@ -57,6 +57,59 @@ class JobStatus(str, Enum):
             return cls.ARCHIVED
         return cls.NEW
 
+    @classmethod
+    def infer_status(cls, symbol: str = "", notes: str = "", applied_url: str = "") -> "JobStatus":
+        """
+        Умно определяет статус:
+        1. Если пользователь явно поставил иконку (⭐, 📨, 📅, 🎉, ❌, 🚫) — использует её.
+        2. Если иконка дефолтная ([ ]), анализирует текст заметок и ссылку на отклик.
+        """
+        clean_symbol = symbol.strip() if symbol else ""
+        if clean_symbol and clean_symbol not in ["[ ]", "[]", "[🔥 NEW]", ""]:
+            for icon_char in ["⭐", "📨", "📅", "🎉", "❌", "🚫"]:
+                if icon_char in clean_symbol:
+                    return cls.from_tracker_symbol(clean_symbol)
+
+        notes_lower = notes.lower() if notes else ""
+
+        # 1. Отказ (высокий приоритет среди завершенных статусов)
+        if any(w in notes_lower for w in ["отказ", "rejected", "rejection"]):
+            return cls.REJECTED
+
+        # 2. Оффер
+        if any(w in notes_lower for w in ["оффер", "offer"]):
+            return cls.OFFER
+
+        # 3. Собеседование / Интервью
+        if any(w in notes_lower for w in ["собесед", "интервью", "interview"]):
+            return cls.INTERVIEW
+
+        # 4. Отправка резюме / Отклик
+        # Исключаем будущее намерение ("надо отправить", "нужно отправить", "хочу отправить")
+        is_future_intent = any(w in notes_lower for w in [
+            "надо отправить", "нужно отправить", "хочу отправить", "планирую",
+            "стоит отправить", "надо откликнуться", "нужно откликнуться"
+        ])
+        is_applied_action = any(w in notes_lower for w in [
+            "отправила", "отправил", "откликнулась", "откликнулся", "подала", "подал",
+            "applied", "отклик отправлен", "резюме отправлено"
+        ])
+
+        if is_applied_action and not is_future_intent:
+            return cls.APPLIED
+
+        if applied_url and applied_url.strip().startswith("http"):
+            return cls.APPLIED
+
+        # 5. Закладки
+        if any(w in notes_lower for w in ["закладк", "сохранил", "bookmark"]):
+            return cls.BOOKMARKED
+
+        if clean_symbol:
+            return cls.from_tracker_symbol(clean_symbol)
+
+        return cls.NEW
+
 
 class SalaryInfo(BaseModel):
     raw: Optional[str] = "Не указана"

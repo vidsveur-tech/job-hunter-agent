@@ -72,3 +72,20 @@ def test_tracker_backup_and_status_sync(temp_db, tmp_path):
     # Проверяем создание бекапа
     tracker.backup_tracker_file()
     assert (tmp_path / "job_tracker.md.bak").exists()
+
+
+def test_infer_status_from_notes():
+    # 1. Отправлен отклик
+    assert JobStatus.infer_status("[ ]", "19.08 Отправила резюме.") == JobStatus.APPLIED
+    assert JobStatus.infer_status("", "", "https://jobs.lever.co/company/123") == JobStatus.APPLIED
+    
+    # 2. Отказ
+    assert JobStatus.infer_status("[ ]", "19.08 Отказ просто на почту сразу. Отправила резюме.") == JobStatus.REJECTED
+
+    # 3. Намерение в будущем (не отправлено)
+    assert JobStatus.infer_status("[ ]", "19.08 надо отправить резюме") == JobStatus.NEW
+    assert JobStatus.infer_status("[ ]", "нужно откликнуться") == JobStatus.NEW
+
+    # 4. Явная иконка пользователя имеет приоритет
+    assert JobStatus.infer_status("[⭐]", "19.08 Отправила резюме") == JobStatus.BOOKMARKED
+    assert JobStatus.infer_status("[❌]", "19.08 надо отправить резюме") == JobStatus.REJECTED

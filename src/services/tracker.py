@@ -51,22 +51,21 @@ class JobTrackerService:
         status_pattern = re.compile(r"(\[[\s⭐📨📅🎉❌🚫]\])")
 
         for line in content.splitlines():
-            id_match = id_pattern.search(line)
+            line_stripped = line.strip()
+            id_match = id_pattern.search(line_stripped)
             if not id_match:
                 continue
 
             job_id = id_match.group(1) or id_match.group(2)
-            status_match = status_pattern.search(line)
-            
-            status = JobStatus.NEW
-            if status_match:
-                status = JobStatus.from_tracker_symbol(status_match.group(1))
+            status_match = status_pattern.search(line_stripped)
+            raw_symbol = status_match.group(1) if status_match else ""
 
             notes = ""
             applied_url = ""
 
-            if "|" in line:
-                table_cells = [p.strip() for p in line.strip().split("|")]
+            # Если это строка Markdown-таблицы:
+            if line_stripped.startswith("|") and "|" in line_stripped[1:]:
+                table_cells = [p.strip() for p in line_stripped.split("|")]
                 if table_cells and table_cells[0] == "":
                     table_cells = table_cells[1:]
                 if table_cells and table_cells[-1] == "":
@@ -87,10 +86,21 @@ class JobTrackerService:
                     notes = table_cells[7]
                     if len(table_cells) >= 9:
                         applied_url = table_cells[8]
-            elif "Заметки:" in line:
-                notes = line.split("Заметки:", 1)[1].strip()
 
-            result[job_id] = (status, notes, applied_url)
+                status = JobStatus.infer_status(raw_symbol, notes, applied_url)
+                result[job_id] = (status, notes, applied_url)
+
+            # Если это заголовок карточки или отдельная строка заметки
+            elif "Заметки:" in line_stripped:
+                notes = line_stripped.split("Заметки:", 1)[1].strip()
+                status = JobStatus.infer_status(raw_symbol, notes, applied_url)
+                # Обновляем только если в результате еще нет или заметка не пустая
+                if job_id not in result or not result[job_id][1]:
+                    result[job_id] = (status, notes, applied_url)
+            elif job_id not in result:
+                # Если вакансии еще нет в результате, сохраняем статус
+                status = JobStatus.infer_status(raw_symbol, "", "")
+                result[job_id] = (status, "", "")
 
         return result
 
