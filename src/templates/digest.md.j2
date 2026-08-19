@@ -1,0 +1,65 @@
+# 🚀 Ежедневный дайджест вакансий (QA / Automation) — {{ date_str }}
+
+*Дата генерации: {{ generated_at }}*
+
+---
+
+## 📈 Итоги сканирования
+* **🔥 Новых вакансий:** {{ new_jobs | length }}
+* **🔄 Обновленных / Reposted:** {{ updated_jobs | length }}
+* **Всего вакансий в выдаче:** {{ total_found }}
+
+### 🌍 Распределение по регионам:
+* **🇷🇺 Россия:** {{ region_counts.russia | default(0) }}
+* **🇰🇿 СНГ и Казахстан (без РФ):** {{ region_counts.cis_kz | default(0) }}
+* **🇪🇺 Европа:** {{ region_counts.europe | default(0) }}
+* **🌏 Азия:** {{ region_counts.asia | default(0) }}
+* **🇦🇺 Австралия & ANZ:** {{ region_counts.australia | default(0) }}
+* **🌐 Global Remote:** {{ region_counts.global | default(0) }}
+
+---
+
+{% if new_jobs %}
+## 🔥 Новые вакансии
+
+{% for job in new_jobs %}
+### 🎯 [{{ job.match_score }}%] [{{ job.title }}]({{ job.direct_url }}) — {{ job.company }}
+* **Источник:** `{{ job.source }}` | **Регион:** {{ job.region_label }}
+* **Локация:** {{ job.location }}{% if job.is_remote %} *(Remote)*{% endif %}
+
+* **Зарплата:** {{ job.salary.display() }}
+* **Совпавший стек:** `{{ job.matched_skills | join(', ') if job.matched_skills else '—' }}`
+* **Недостающие ключевые навыки:** `{{ job.missing_skills | join(', ') if job.missing_skills else '— (все ключевые навыки совпадают)' }}`
+* **Прямая ссылка:** [Открыть вакансию]({{ job.direct_url }}) | **ID:** `id:{{ job.id }}`
+
+> **Выжимка обязанностей и требований:**
+{% if job.description_summary %}
+{% for line in job.description_summary %}
+> * {{ line }}
+{% endfor %}
+{% else %}
+> * *Подробности в описании вакансии по ссылке выше.*
+{% endif %}
+
+---
+{% endfor %}
+{% else %}
+*Новых вакансий с последнего сканирования не обнаружено.*
+{% endif %}
+
+{% if updated_jobs %}
+## 🔄 Обновленные вакансии
+
+{% for job in updated_jobs %}
+### 🔄 [{{ job.match_score }}%] [{{ job.title }}]({{ job.direct_url }}) — {{ job.company }}
+* **Источник:** `{{ job.source }}` | **Регион:** {{ job.region_label }}
+* **Локация:** {{ job.location }}{% if job.is_remote %} *(Remote)*{% endif %}
+
+* **Зарплата:** {{ job.salary.display() }}
+* **Совпавший стек:** `{{ job.matched_skills | join(', ') if job.matched_skills else '—' }}`
+* **Прямая ссылка:** [Открыть вакансию]({{ job.direct_url }}) | **ID:** `id:{{ job.id }}`
+
+---
+{% endfor %}
+{% endif %}
+

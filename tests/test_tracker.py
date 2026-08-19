@@ -1,0 +1,74 @@
+import pytest
+from pathlib import Path
+from src.models.job import JobPosting, JobStatus, SalaryInfo
+from src.storage.db import JobDatabase
+from src.services.tracker import JobTrackerService
+
+
+@pytest.fixture
+def temp_db(tmp_path):
+    db_file = tmp_path / "test_jobs.db"
+    return JobDatabase(db_file)
+
+
+def test_db_insert_and_deduplicate(temp_db, tmp_path):
+    job1 = JobPosting(
+        external_id="101",
+        source="HeadHunter",
+        title="QA Automation Engineer",
+        company="Kaspi Bank",
+        direct_url="https://hh.ru/101",
+        match_score=85,
+        matched_skills=["Python", "Playwright"],
+    )
+
+    job_saved, is_new, is_updated = temp_db.save_or_update_job(job1)
+    assert is_new is True
+    assert is_updated is False
+    assert job_saved.status == JobStatus.NEW
+
+    # Повторное сохранение той же вакансии
+    job_saved_2, is_new_2, is_updated_2 = temp_db.save_or_update_job(job1)
+    assert is_new_2 is False
+    assert is_updated_2 is False
+
+    # Обновление вакансии более свежей датой
+    job_updated = JobPosting(
+        external_id="101",
+        source="HeadHunter",
+        title="QA Automation Engineer",
+        company="Kaspi Bank",
+        direct_url="https://hh.ru/101",
+        match_score=90,
+        published_at="2026-08-18T10:00:00",
+        updated_at="2026-08-18T12:00:00",
+    )
+    # Сначала задаем старую дату
+    job1.updated_at = "2026-08-18T08:00:00"
+    temp_db.save_or_update_job(job1)
+
+    _, is_new_3, is_updated_3 = temp_db.save_or_update_job(job_updated)
+    assert is_new_3 is False
+    assert is_updated_3 is True
+
+
+def test_tracker_backup_and_status_sync(temp_db, tmp_path):
+    tracker = JobTrackerService(temp_db, tmp_path)
+    
+    # Создаем фиктивный job_tracker.md
+    tracker_file = tmp_path / "job_tracker.md"
+    tracker_file.write_text("""
+# Job Tracker
+| [⭐] | **85%** | [QA Lead](url) | CoolCo | Remote | 100k | `id:abcdef0123456789` | Откликнулся через знакомого |
+""", encoding="utf-8")
+
+    # Проверяем парсер заметок и статусов
+    data = tracker.parse_existing_tracker()
+    assert "abcdef0123456789" in data
+    status, notes = data["abcdef0123456789"]
+    assert status == JobStatus.BOOKMARKED
+    assert "Откликнулся через знакомого" in notes
+
+    # Проверяем создание бекапа
+    tracker.backup_tracker_file()
+    assert (tmp_path / "job_tracker.md.bak").exists()

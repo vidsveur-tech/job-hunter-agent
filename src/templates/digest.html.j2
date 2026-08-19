@@ -1,0 +1,764 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Job Hunter Digest — {{ date_str }}</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&family=Outfit:wght@600;700;800&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-primary: #090d16;
+            --bg-secondary: #111827;
+            --bg-card: rgba(17, 24, 39, 0.75);
+            --bg-card-hover: rgba(30, 41, 59, 0.85);
+            --border-color: rgba(255, 255, 255, 0.08);
+            --border-highlight: rgba(99, 102, 241, 0.4);
+            
+            --text-primary: #f8fafc;
+            --text-secondary: #94a3b8;
+            --text-muted: #64748b;
+            
+            --accent-primary: #6366f1;
+            --accent-secondary: #8b5cf6;
+            --accent-cyan: #06b6d4;
+            --accent-emerald: #10b981;
+            --accent-amber: #f59e0b;
+            --accent-rose: #f43f5e;
+            
+            --radius-lg: 16px;
+            --radius-md: 10px;
+            --radius-sm: 6px;
+            
+            --shadow-glow: 0 0 25px rgba(99, 102, 241, 0.15);
+            --transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            background-color: var(--bg-primary);
+            color: var(--text-primary);
+            line-height: 1.5;
+            min-height: 100vh;
+            padding: 2rem 1.5rem;
+            background-image: 
+                radial-gradient(circle at 15% 15%, rgba(99, 102, 241, 0.08) 0%, transparent 40%),
+                radial-gradient(circle at 85% 85%, rgba(6, 182, 212, 0.08) 0%, transparent 40%);
+            background-attachment: fixed;
+        }
+
+        .container {
+            max-width: 1280px;
+            margin: 0 auto;
+        }
+
+        /* Header */
+        header {
+            margin-bottom: 2rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            flex-wrap: wrap;
+            gap: 1.5rem;
+            padding-bottom: 1.5rem;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .header-title h1 {
+            font-family: 'Outfit', sans-serif;
+            font-size: 2.25rem;
+            font-weight: 800;
+            background: linear-gradient(135deg, #fff 30%, #94a3b8 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            letter-spacing: -0.02em;
+        }
+
+        .header-title p {
+            color: var(--text-secondary);
+            font-size: 0.95rem;
+            margin-top: 0.25rem;
+        }
+
+        /* Stats Grid */
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 1rem;
+            margin-bottom: 2rem;
+        }
+
+        .stat-card {
+            background: var(--bg-card);
+            backdrop-filter: blur(12px);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-md);
+            padding: 1.25rem;
+            transition: var(--transition);
+        }
+
+        .stat-card:hover {
+            border-color: var(--border-highlight);
+            transform: translateY(-2px);
+            box-shadow: var(--shadow-glow);
+        }
+
+        .stat-card .label {
+            font-size: 0.8rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: var(--text-muted);
+            font-weight: 600;
+        }
+
+        .stat-card .value {
+            font-family: 'Outfit', sans-serif;
+            font-size: 1.8rem;
+            font-weight: 700;
+            margin-top: 0.25rem;
+            color: var(--text-primary);
+        }
+
+        .stat-card.stat-new .value { color: var(--accent-emerald); }
+        .stat-card.stat-updated .value { color: var(--accent-cyan); }
+        .stat-card.stat-score .value { color: var(--accent-primary); }
+
+        /* Controls / Filters */
+        .controls {
+            background: var(--bg-card);
+            backdrop-filter: blur(12px);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-lg);
+            padding: 1.25rem;
+            margin-bottom: 2rem;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 1rem;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .search-box {
+            flex: 1;
+            min-width: 260px;
+            position: relative;
+        }
+
+        .search-box input {
+            width: 100%;
+            background: rgba(0, 0, 0, 0.35);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-md);
+            padding: 0.75rem 1rem 0.75rem 2.5rem;
+            color: var(--text-primary);
+            font-size: 0.95rem;
+            transition: var(--transition);
+        }
+
+        .search-box input:focus {
+            outline: none;
+            border-color: var(--accent-primary);
+            box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.2);
+        }
+
+        .search-icon {
+            position: absolute;
+            left: 0.85rem;
+            top: 50%;
+            transform: translateY(-50%);
+            color: var(--text-muted);
+            pointer-events: none;
+        }
+
+        .tabs {
+            display: flex;
+            gap: 0.5rem;
+            flex-wrap: wrap;
+        }
+
+        .tab-btn {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid var(--border-color);
+            color: var(--text-secondary);
+            padding: 0.5rem 1rem;
+            border-radius: var(--radius-md);
+            font-size: 0.85rem;
+            font-weight: 500;
+            cursor: pointer;
+            transition: var(--transition);
+        }
+
+        .tab-btn:hover {
+            color: var(--text-primary);
+            background: rgba(255, 255, 255, 0.1);
+        }
+
+        .tab-btn.active {
+            background: linear-gradient(135deg, var(--accent-primary), var(--accent-secondary));
+            color: #fff;
+            border-color: transparent;
+            box-shadow: 0 2px 10px rgba(99, 102, 241, 0.3);
+        }
+
+        /* Jobs Grid */
+        .jobs-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
+            gap: 1.5rem;
+        }
+
+        .job-card {
+            background: var(--bg-card);
+            backdrop-filter: blur(12px);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-lg);
+            padding: 1.5rem;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            transition: var(--transition);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .job-card:hover {
+            border-color: var(--border-highlight);
+            background: var(--bg-card-hover);
+            transform: translateY(-3px);
+            box-shadow: 0 12px 30px rgba(0, 0, 0, 0.4);
+        }
+
+        .job-card-top {
+            margin-bottom: 1rem;
+        }
+
+        .card-badges {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 0.75rem;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+        }
+
+        .source-badge {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.75rem;
+            background: rgba(255, 255, 255, 0.06);
+            color: var(--text-secondary);
+            padding: 0.2rem 0.6rem;
+            border-radius: var(--radius-sm);
+            border: 1px solid var(--border-color);
+        }
+
+        .region-badge {
+            font-size: 0.75rem;
+            background: rgba(99, 102, 241, 0.12);
+            color: #c7d2fe;
+            padding: 0.2rem 0.6rem;
+            border-radius: var(--radius-sm);
+            border: 1px solid rgba(99, 102, 241, 0.3);
+            font-weight: 500;
+        }
+
+        .match-badge {
+            font-family: 'Outfit', sans-serif;
+            font-size: 0.85rem;
+            font-weight: 700;
+            padding: 0.25rem 0.75rem;
+            border-radius: 20px;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.25rem;
+        }
+
+        .match-high { background: rgba(16, 185, 129, 0.15); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.3); }
+        .match-mid { background: rgba(245, 158, 11, 0.15); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.3); }
+        .match-low { background: rgba(148, 163, 184, 0.15); color: #94a3b8; border: 1px solid rgba(148, 163, 184, 0.3); }
+
+        .job-title {
+            font-size: 1.15rem;
+            font-weight: 700;
+            color: var(--text-primary);
+            margin-bottom: 0.35rem;
+            line-height: 1.35;
+        }
+
+        .job-company {
+            color: var(--accent-cyan);
+            font-weight: 600;
+            font-size: 0.95rem;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .job-location {
+            color: var(--text-muted);
+            font-size: 0.85rem;
+            margin-top: 0.35rem;
+            display: flex;
+            align-items: center;
+            gap: 0.35rem;
+        }
+
+        .job-salary {
+            margin-top: 0.75rem;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.9rem;
+            color: #38bdf8;
+            font-weight: 600;
+        }
+
+        .skills-list {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.4rem;
+            margin: 1rem 0;
+        }
+
+        .skill-tag {
+            font-size: 0.75rem;
+            padding: 0.2rem 0.55rem;
+            border-radius: var(--radius-sm);
+            background: rgba(99, 102, 241, 0.12);
+            color: #c7d2fe;
+            border: 1px solid rgba(99, 102, 241, 0.25);
+            font-weight: 500;
+        }
+
+        .skill-missing {
+            background: rgba(244, 63, 94, 0.08);
+            color: #fda4af;
+            border: 1px solid rgba(244, 63, 94, 0.2);
+        }
+
+        .job-summary {
+            font-size: 0.85rem;
+            color: var(--text-secondary);
+            margin-bottom: 1.25rem;
+            background: rgba(0, 0, 0, 0.25);
+            padding: 0.75rem;
+            border-radius: var(--radius-md);
+            border-left: 3px solid var(--accent-primary);
+        }
+
+        .job-summary ul {
+            list-style: none;
+            padding: 0;
+        }
+
+        .job-summary li {
+            margin-bottom: 0.25rem;
+            position: relative;
+            padding-left: 1.1rem;
+        }
+
+        .job-summary li::before {
+            content: "•";
+            position: absolute;
+            left: 0.2rem;
+            color: var(--accent-primary);
+        }
+
+        .job-card-bottom {
+            display: flex;
+            gap: 0.75rem;
+            margin-top: auto;
+        }
+
+        .btn {
+            flex: 1;
+            padding: 0.65rem 1rem;
+            border-radius: var(--radius-md);
+            font-size: 0.85rem;
+            font-weight: 600;
+            text-align: center;
+            text-decoration: none;
+            cursor: pointer;
+            transition: var(--transition);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.4rem;
+            border: none;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, var(--accent-primary), var(--accent-secondary));
+            color: #fff;
+            box-shadow: 0 4px 14px rgba(99, 102, 241, 0.35);
+        }
+
+        .btn-primary:hover {
+            filter: brightness(1.15);
+            transform: translateY(-1px);
+        }
+
+        .btn-secondary {
+            background: rgba(255, 255, 255, 0.08);
+            color: var(--text-primary);
+            border: 1px solid var(--border-color);
+        }
+
+        .btn-secondary:hover {
+            background: rgba(255, 255, 255, 0.15);
+            color: #fff;
+        }
+
+        /* Modal / Toast */
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.75);
+            backdrop-filter: blur(8px);
+            z-index: 1000;
+            align-items: center;
+            justify-content: center;
+            padding: 1.5rem;
+        }
+
+        .modal.open {
+            display: flex;
+        }
+
+        .modal-content {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-highlight);
+            border-radius: var(--radius-lg);
+            max-width: 650px;
+            width: 100%;
+            padding: 2rem;
+            position: relative;
+            box-shadow: 0 25px 50px rgba(0, 0, 0, 0.5);
+        }
+
+        .modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 1rem;
+        }
+
+        .modal-title {
+            font-family: 'Outfit', sans-serif;
+            font-size: 1.3rem;
+            color: var(--text-primary);
+        }
+
+        .close-btn {
+            background: none;
+            border: none;
+            color: var(--text-muted);
+            font-size: 1.5rem;
+            cursor: pointer;
+        }
+
+        .modal-body textarea {
+            width: 100%;
+            height: 240px;
+            background: rgba(0, 0, 0, 0.4);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-md);
+            padding: 1rem;
+            color: var(--text-primary);
+            font-family: 'Inter', sans-serif;
+            font-size: 0.9rem;
+            line-height: 1.6;
+            resize: vertical;
+            margin-bottom: 1.25rem;
+        }
+
+        .toast {
+            position: fixed;
+            bottom: 2rem;
+            right: 2rem;
+            background: var(--accent-emerald);
+            color: #fff;
+            padding: 0.75rem 1.5rem;
+            border-radius: var(--radius-md);
+            font-weight: 600;
+            box-shadow: 0 10px 25px rgba(16, 185, 129, 0.4);
+            transform: translateY(100px);
+            opacity: 0;
+            transition: var(--transition);
+            z-index: 2000;
+        }
+
+        .toast.show {
+            transform: translateY(0);
+            opacity: 1;
+        }
+
+        @media (max-width: 768px) {
+            .jobs-grid {
+                grid-template-columns: 1fr;
+            }
+            .controls {
+                flex-direction: column;
+                align-items: stretch;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- Header -->
+        <header>
+            <div class="header-title">
+                <h1>⚡ Job Hunter Digest</h1>
+                <p>Ежедневный срез QA / Automation вакансий — <strong>{{ date_str }}</strong></p>
+            </div>
+            <div>
+                <span class="source-badge">Обновлено: {{ generated_at }}</span>
+            </div>
+        </header>
+
+        <!-- Stats -->
+        <div class="stats-grid">
+            <div class="stat-card">
+                <div class="label">Всего вакансий</div>
+                <div class="value">{{ total_found }}</div>
+            </div>
+            <div class="stat-card stat-new">
+                <div class="label">🔥 Новые сегодня</div>
+                <div class="value">{{ new_jobs | length }}</div>
+            </div>
+            <div class="stat-card stat-updated">
+                <div class="label">🔄 Обновленные</div>
+                <div class="value">{{ updated_jobs | length }}</div>
+            </div>
+            <div class="stat-card stat-score">
+                <div class="label">Топ Match Score</div>
+                <div class="value">
+                    {% if all_jobs %}
+                        {{ all_jobs[0].match_score }}%
+                    {% else %}
+                        0%
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+
+        <!-- Controls -->
+        <div class="controls">
+            <div class="search-box">
+                <span class="search-icon">🔍</span>
+                <input type="text" id="searchInput" placeholder="Поиск по названию, компании, стеку (Playwright, Python, Postman, SQL) или городу...">
+            </div>
+            <div class="tabs">
+                <button class="tab-btn active" data-filter="all">Все ({{ all_jobs | length }})</button>
+                <button class="tab-btn" data-filter="russia">🇷🇺 Россия ({{ region_counts.russia }})</button>
+                <button class="tab-btn" data-filter="cis_kz">🇰🇿 СНГ и Казахстан ({{ region_counts.cis_kz }})</button>
+                <button class="tab-btn" data-filter="europe">🇪🇺 Европа ({{ region_counts.europe }})</button>
+                <button class="tab-btn" data-filter="asia">🌏 Азия ({{ region_counts.asia }})</button>
+                <button class="tab-btn" data-filter="australia">🇦🇺 Австралия ({{ region_counts.australia }})</button>
+                <button class="tab-btn" data-filter="global">🌐 Global Remote ({{ region_counts.global }})</button>
+                <button class="tab-btn" data-filter="new">🔥 Новые ({{ new_jobs | length }})</button>
+                <button class="tab-btn" data-filter="high-match">🎯 Топ 70%+</button>
+            </div>
+        </div>
+
+        <!-- Jobs Grid -->
+        <div class="jobs-grid" id="jobsGrid">
+            {% for job in all_jobs %}
+            <div class="job-card" 
+                 data-title="{{ job.title | lower }}" 
+                 data-company="{{ job.company | lower }}" 
+                 data-location="{{ job.location | lower }}" 
+                 data-region="{{ job.region_category }}"
+                 data-source="{{ job.source | lower }}"
+                 data-score="{{ job.match_score }}"
+                 data-is-new="{{ 'true' if job in new_jobs else 'false' }}"
+                 data-skills="{{ job.matched_skills | join(' ') | lower }}">
+                <div class="job-card-top">
+                    <div class="card-badges">
+                        <div style="display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap;">
+                            <span class="source-badge">{{ job.source }}</span>
+                            <span class="region-badge">{{ job.region_label }}</span>
+                        </div>
+                        <span class="match-badge {% if job.match_score >= 70 %}match-high{% elif job.match_score >= 40 %}match-mid{% else %}match-low{% endif %}">
+                            🎯 {{ job.match_score }}% Match
+                        </span>
+                    </div>
+                    <h2 class="job-title">{{ job.title }}</h2>
+                    <div class="job-company">🏢 {{ job.company }}</div>
+                    <div class="job-location">📍 {{ job.location }} {% if job.is_remote %}• 🌐 Remote{% endif %}</div>
+                    
+                    {% if job.salary.raw != 'Не указана' %}
+                    <div class="job-salary">💰 {{ job.salary.display() }}</div>
+                    {% endif %}
+
+                    <!-- Skills -->
+                    <div class="skills-list">
+                        {% for skill in job.matched_skills %}
+                        <span class="skill-tag">✓ {{ skill }}</span>
+                        {% endfor %}
+                        {% for skill in job.missing_skills[:3] %}
+                        <span class="skill-tag skill-missing">+ {{ skill }}</span>
+                        {% endfor %}
+                    </div>
+
+                    <!-- Summary -->
+                    {% if job.description_summary %}
+                    <div class="job-summary">
+                        <ul>
+                            {% for line in job.description_summary %}
+                            <li>{{ line }}</li>
+                            {% endfor %}
+                        </ul>
+                    </div>
+                    {% endif %}
+                </div>
+
+                <div class="job-card-bottom">
+                    <a href="{{ job.direct_url }}" target="_blank" rel="noopener noreferrer" class="btn btn-primary" id="btn-apply-{{ loop.index }}">
+                        Открыть вакансию ↗
+                    </a>
+                    <button class="btn btn-secondary" onclick="openCoverLetter('{{ job.id }}', '{{ job.title | escape }}', '{{ job.company | escape }}', '{{ job.matched_skills | join(', ') }}', '{{ job.direct_url }}')" id="btn-cl-{{ loop.index }}">
+                        Cover Letter ✍️
+                    </button>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+
+    <!-- Modal for Cover Letter -->
+    <div class="modal" id="coverLetterModal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3 class="modal-title" id="modalJobTitle">Cover Letter</h3>
+                <button class="close-btn" onclick="closeModal()">&times;</button>
+            </div>
+            <div class="modal-body">
+                <p style="font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 0.75rem;">
+                    Персонализированный текст для отклика на вакансию:
+                </p>
+                <textarea id="coverLetterText" readonly></textarea>
+                <div style="display: flex; gap: 0.75rem; justify-content: flex-end;">
+                    <button class="btn btn-secondary" onclick="closeModal()">Закрыть</button>
+                    <button class="btn btn-primary" onclick="copyCoverLetter()">📋 Скопировать в буфер</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="toast" id="toast">✓ Скопировано в буфер обмена!</div>
+
+    <script>
+        const searchInput = document.getElementById('searchInput');
+        const tabBtns = document.querySelectorAll('.tab-btn');
+        const cards = document.querySelectorAll('.job-card');
+        let currentFilter = 'all';
+
+        function filterJobs() {
+            const query = searchInput.value.toLowerCase().trim();
+
+            cards.forEach(card => {
+                const title = card.getAttribute('data-title') || '';
+                const company = card.getAttribute('data-company') || '';
+                const location = card.getAttribute('data-location') || '';
+                const region = card.getAttribute('data-region') || '';
+                const skills = card.getAttribute('data-skills') || '';
+                const score = parseInt(card.getAttribute('data-score') || '0', 10);
+                const isNew = card.getAttribute('data-is-new') === 'true';
+
+                const matchesSearch = !query || 
+                    title.includes(query) || 
+                    company.includes(query) || 
+                    location.includes(query) || 
+                    skills.includes(query);
+
+                let matchesTab = true;
+                if (currentFilter === 'new') {
+                    matchesTab = isNew;
+                } else if (currentFilter === 'high-match') {
+                    matchesTab = score >= 70;
+                } else if (currentFilter === 'russia') {
+                    matchesTab = region === 'russia';
+                } else if (currentFilter === 'cis_kz') {
+                    matchesTab = region === 'cis_kz';
+                } else if (currentFilter === 'europe') {
+                    matchesTab = region === 'europe';
+                } else if (currentFilter === 'asia') {
+                    matchesTab = region === 'asia';
+                } else if (currentFilter === 'australia') {
+                    matchesTab = region === 'australia';
+                } else if (currentFilter === 'global') {
+                    matchesTab = region === 'global' || region === 'other';
+                }
+
+                if (matchesSearch && matchesTab) {
+                    card.style.display = 'flex';
+                } else {
+                    card.style.display = 'none';
+                }
+            });
+        }
+
+        searchInput.addEventListener('input', filterJobs);
+
+        tabBtns.forEach(btn => {
+            btn.addEventListener('click', () => {
+                tabBtns.forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                currentFilter = btn.getAttribute('data-filter');
+                filterJobs();
+            });
+        });
+
+        // Cover Letter Generator helper
+        function openCoverLetter(id, title, company, skills, url) {
+            const modal = document.getElementById('coverLetterModal');
+            document.getElementById('modalJobTitle').innerText = `${title} — ${company}`;
+            
+            const isRu = /[а-яА-Я]/.test(title + company);
+            let letter = '';
+
+            if (isRu) {
+                letter = `Здравствуйте!\n\nМеня заинтересовала позиция ${title} в компании ${company}.\n\nМой практический опыт автоматизации тестирования и стек (${skills || 'Python, Playwright, Pytest, REST API, CI/CD, SQL'}) отлично соотносятся с задачами вашей команды:\n• Опыт построения надежных E2E и API автотестов на Python;\n• Интеграция проверок в CI/CD (GitLab CI / GitHub Actions), оптимизация времени регресса;\n• Глубокое понимание тест-дизайна, работа с базами данных и отчетами Allure.\n\nБуду рад обсудить возможность применения моих навыков в ваших проектах.\n\nСсылка на вакансию: ${url}\nС уважением!`;
+            } else {
+                letter = `Dear Hiring Team at ${company},\n\nI am writing to express my strong interest in the ${title} role.\n\nWith extensive hands-on experience in QA Automation (${skills || 'Python, Playwright, Pytest, REST API, CI/CD, SQL'}), I am confident in my ability to make an immediate positive impact on your team:\n• Designing resilient and scalable test automation frameworks for Web and REST APIs;\n• Integrating automated test pipelines into CI/CD workflows, significantly speeding up release cycles;\n• Strong background in quality processes, test planning, and defect analysis.\n\nI look forward to the opportunity to discuss how my engineering background aligns with ${company}'s goals.\n\nVacancy URL: ${url}\nBest regards!`;
+            }
+
+            document.getElementById('coverLetterText').value = letter;
+            modal.classList.add('open');
+        }
+
+        function closeModal() {
+            document.getElementById('coverLetterModal').classList.remove('open');
+        }
+
+        function copyCoverLetter() {
+            const textarea = document.getElementById('coverLetterText');
+            textarea.select();
+            navigator.clipboard.writeText(textarea.value);
+            
+            const toast = document.getElementById('toast');
+            toast.classList.add('show');
+            setTimeout(() => {
+                toast.classList.remove('show');
+            }, 3000);
+        }
+
+        window.onclick = function(event) {
+            const modal = document.getElementById('coverLetterModal');
+            if (event.target === modal) {
+                closeModal();
+            }
+        };
+    </script>
+</body>
+</html>

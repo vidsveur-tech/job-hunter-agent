@@ -1,0 +1,59 @@
+# 🎯 QA / Automation Job Tracker
+
+> **Инструкция по трекингу в IDE:**
+> Вы можете менять статус прямо в таблице или карточке, заменяя иконку:
+> * `[ ]` — Новая
+> * `[⭐]` — В закладках
+> * `[📨]` — Отклик отправлен (допишите дату в Заметках)
+> * `[📅]` — Собеседование (допишите дату и ссылку в Заметках)
+> * `[🎉]` — Оффер
+> * `[❌]` — Отказ
+> * `[🚫]` — Пропуск (скрыть)
+> 
+> *Файл автоматически защищен: перед каждым обновлением создается резервная копия `job_tracker.md.bak`.*
+
+---
+
+## 📊 Сводка по статусам и регионам
+* **Всего отслеживается:** {{ stats.total }}
+* **Новые:** {{ stats.new | default(0) }} | **В закладках:** {{ stats.bookmarked | default(0) }} | **Отклики:** {{ stats.applied | default(0) }} | **Собеседования:** {{ stats.interview | default(0) }} | **Офферы:** {{ stats.offer | default(0) }} | **Отказы:** {{ stats.rejected | default(0) }}
+
+**По регионам:**
+* 🇷🇺 Россия: {{ region_counts.russia | default(0) }} | 🇰🇿 СНГ и Казахстан (без РФ): {{ region_counts.cis_kz | default(0) }} | 🇪🇺 Европа: {{ region_counts.europe | default(0) }} | 🌏 Азия: {{ region_counts.asia | default(0) }} | 🇦🇺 Австралия & ANZ: {{ region_counts.australia | default(0) }} | 🌐 Global: {{ region_counts.global | default(0) }}
+
+---
+
+## 📋 Таблица вакансий
+
+| Статус | Match | Вакансия | Компания | Регион / Локация | Зарплата | ID | Заметки |
+| :---: | :---: | :--- | :--- | :--- | :--- | :---: | :--- |
+{% for job in jobs %}| {{ job.status.icon }} | **{{ job.match_score }}%** | [{{ job.title }}]({{ job.direct_url }}) | {{ job.company }} | {{ job.region_label }} ({{ job.location }}) | {{ job.salary.display() }} | `id:{{ job.id }}` | {{ job.custom_notes }} |
+{% endfor %}
+
+---
+
+## 📌 Подробные карточки вакансий
+
+{% for job in jobs %}
+### {{ job.status.icon }} {{ job.title }} — {{ job.company }} (ID: `{{ job.id }}`)
+* **Источник:** {{ job.source }} | **Регион:** {{ job.region_label }}
+* **Локация:** {{ job.location }}{% if job.is_remote %} *(100% Remote)*{% endif %}
+* **Зарплата:** {{ job.salary.display() }}
+* **Match Score:** **{{ job.match_score }}%**
+* **Совпавший стек:** `{{ job.matched_skills | join(', ') if job.matched_skills else '—' }}`
+* **Недостающие ключевые навыки:** `{{ job.missing_skills | join(', ') if job.missing_skills else '— (все ключевые навыки совпадают)' }}`
+* **Ссылка на вакансию:** [Перейти к вакансии ↗]({{ job.direct_url }})
+* **Дата публикации:** {{ job.published_at or 'Не указана' }}
+
+> **Краткая выжимка:**
+{% for line in job.description_summary %}
+> * {{ line }}
+{% endfor %}
+
+{% if job.custom_notes %}
+> **Ваша заметка:** {{ job.custom_notes }}
+{% endif %}
+
+---
+{% endfor %}
+

@@ -1,0 +1,142 @@
+search_profile:
+  # Ключевые слова для должности
+  keywords:
+    mandatory_any: # Обязательно должно присутствовать хотя бы одно
+      - "QA"
+      - "Quality Assurance"
+      - "Тестировщик"
+      - "Test Engineer"
+      - "AQA"
+      - "tester"
+    role_modifiers: # Дополнительные уточняющие слова для ролей
+      - "engineer"
+      - "automation"
+      - "architect"
+      - "lead"
+      - "автоматизатор"
+      - "нагрузочное"
+      - "senior"
+      - "middle"
+
+  # Формат работы и языки
+  work_format:
+    remote_only: true
+    allow_hybrid: false
+    languages: ["ru", "en"]
+
+  # Регионы поиска
+  target_regions:
+    - "Kazakhstan"
+    - "Singapore"
+    - "Hong Kong"
+    - "Malaysia"
+    - "Philippines"
+    - "Thailand"
+    - "Australia"
+    - "New Zealand"
+    - "Europe"
+    - "UK"
+    - "Worldwide Remote"
+
+  # Исключенные регионы (Северная и Южная Америка, неподходящие часовые пояса)
+  excluded_regions:
+    - "USA"
+    - "US"
+    - "United States"
+    - "Canada"
+    - "Канада"
+    - "США"
+    - "LATAM"
+    - "Latin America"
+    - "South America"
+    - "North America"
+    - "Brazil"
+    - "Бразилия"
+    - "Argentina"
+    - "Аргентина"
+    - "Colombia"
+    - "Колумбия"
+    - "Mexico"
+    - "Мексика"
+    - "Chile"
+    - "Чили"
+    - "Peru"
+    - "Перу"
+    - "Uruguay"
+
+  # Настройки часовых поясов (UTC)
+  timezones:
+    min_utc: 0            # Подходит от UTC+0 (Лондон, Западная Европа)
+    max_utc: 12           # До UTC+12 (Новая Зеландия)
+    ideal_min_utc: 5      # Идеал от UTC+5 (Казахстан, Центральная Азия)
+    ideal_max_utc: 12     # Идеал до UTC+12 (Австралия, Новая Зеландия)
+    strict_filter: true   # Отсекать вакансии с жесткой привязкой к неподходящим таймзонам (EST, PST, CST, UTC-)
+
+  # Стек технологий (для расчета Match Score)
+  skills:
+    primary:
+      - "Python"
+      - "Playwright"
+      - "API"
+    secondary:
+      - "Docker"
+      - "Allure"
+      - "Jira"
+      - "GitHub Actions"
+      - "FastAPI"
+      - "CI/CD"
+      - "Selenium"
+      - "Postman"
+      - "GitLab CI/CD"
+      - "SQL"
+      - "Pytest"
+      - "MongoDB"
+      - "PostgreSQL"
+      - "MySQL"
+      - "REST"
+      - "GraphQL"
+
+  # Черный список (исключения)
+  blacklist:
+    companies:
+      - "ExampleScamCorp"
+      - "UnwantedAgency"
+    stop_words_in_title:
+      - "1C"
+      - "1С"
+      - "Без оплаты"
+      - "Unpaid"
+      - "Intern"
+      - "Стажер"
+      - "Gambling"
+      - "Casino"
+      - "US only"
+      - "USA only"
+      - "Canada only"
+      - "LATAM only"
+    stop_words_in_description:
+      - "работа в офисе"
+      - "us citizen"
+      - "us citizenship"
+      - "green card"
+      - "security clearance"
+      - "w2 only"
+      - "c2c only"
+      - "must be located in the us"
+      - "must be located in the usa"
+      - "must be based in the us"
+      - "must be based in the usa"
+      - "must be based in canada"
+      - "must reside in the us"
+      - "must reside in canada"
+      - "authorized to work in the us"
+      - "authorized to work in canada"
+      - "est timezone only"
+      - "pst timezone only"
+      - "cst timezone only"
+
+  # Зарплатные ожидания (опционально)
+  salary:
+    min_amount: 0
+    currency: "USD"
+
