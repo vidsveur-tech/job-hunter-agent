@@ -101,6 +101,7 @@ search_profile:
     companies:
       - "ExampleScamCorp"
       - "UnwantedAgency"
+      - "Ace IT Careers"
     stop_words_in_title:
       - "1C"
       - "1С"
@@ -108,14 +109,24 @@ search_profile:
       - "Unpaid"
       - "Intern"
       - "Стажер"
-      - "Gambling"
-      - "Casino"
+      - "Gambling*"
+      - "Casino*"
+      - "Казино*"
+      - "Гемблинг*"
+      - "Беттинг*"
+      - "Betting*"
       - "US only"
       - "USA only"
       - "Canada only"
       - "LATAM only"
     stop_words_in_description:
       - "работа в офисе"
+      - "беттинг*"
+      - "betting*"
+      - "гемблинг*"
+      - "gambling*"
+      - "казино*"
+      - "casino*"
       - "us citizen"
       - "us citizenship"
       - "green card"
@@ -135,8 +146,55 @@ search_profile:
       - "pst timezone only"
       - "cst timezone only"
 
-  # Зарплатные ожидания (опционально)
+  # Зарплатные ожидания (минимальный порог)
   salary:
-    min_amount: 0
-    currency: "USD"
+    min_amount_rub: 150000
+    min_amount: 150000
+    currency: "RUB"
+    rates_to_rub:
+      RUB: 1.0
+      RUR: 1.0
+      USD: 92.0
+      EUR: 100.0
+      KZT: 0.19
+      BYN: 28.0
+      GEL: 34.0
+      GBP: 118.0
+
+  # Фильтрация по языкам программирования
+  languages_filter:
+    enabled: true
+    disallowed_without_python:
+      - "java"
+      - "c#"
+      - "csharp"
+      - ".net"
+      - "go"
+      - "golang"
+      - "kotlin"
+    allowed_alternatives:
+      - "python"
+      - "python3"
+      - "pytest"
+      - "py"
+
+  # Фильтрация по грейдам
+  grades_filter:
+    enabled: true
+    disallowed_grades:
+      - "junior"
+      - "jun"
+      - "джуниор"
+      - "джун"
+      - "младший"
+      - "intern"
+      - "стажер"
+      - "стажёр"
+      - "trainee"
+      - "ученик"
+
+  # Бонусные баллы
+  scoring_rules:
+    automation_bonus: 10
+    ai_ml_bonus: 10
 

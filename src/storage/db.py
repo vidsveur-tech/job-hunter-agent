@@ -46,6 +46,7 @@ class JobDatabase:
                     first_seen_at TEXT,
                     status TEXT DEFAULT 'new',
                     custom_notes TEXT DEFAULT '',
+                    applied_url TEXT DEFAULT '',
                     region_category TEXT DEFAULT 'global',
                     region_label TEXT DEFAULT '🌐 Global Remote'
                 )
@@ -65,6 +66,11 @@ class JobDatabase:
             except sqlite3.OperationalError:
                 pass
 
+            try:
+                cursor.execute("ALTER TABLE jobs ADD COLUMN applied_url TEXT DEFAULT ''")
+            except sqlite3.OperationalError:
+                pass
+
             conn.commit()
 
     def _row_to_job(self, row: sqlite3.Row) -> JobPosting:
@@ -74,6 +80,7 @@ class JobDatabase:
 
         reg_cat = row["region_category"] if "region_category" in keys and row["region_category"] else default_cat
         reg_label = row["region_label"] if "region_label" in keys and row["region_label"] else default_label
+        applied_url = row["applied_url"] if "applied_url" in keys and row["applied_url"] else ""
 
         return JobPosting(
             id=row["id"],
@@ -100,6 +107,7 @@ class JobDatabase:
             first_seen_at=row["first_seen_at"],
             status=JobStatus(row["status"] or "new"),
             custom_notes=row["custom_notes"] or "",
+            applied_url=applied_url,
             region_category=reg_cat,
             region_label=reg_label,
         )
@@ -113,11 +121,12 @@ class JobDatabase:
                 return self._row_to_job(row)
             return None
 
-    def get_all_jobs(self, order_by_score: bool = True) -> List[JobPosting]:
+    def get_all_jobs(self, order_by_score: bool = True, min_score: int = 1) -> List[JobPosting]:
+        where_clause = f"WHERE match_score >= {min_score}" if min_score > 0 else ""
         order = "ORDER BY match_score DESC, published_at DESC" if order_by_score else "ORDER BY published_at DESC"
         with self._get_connection() as conn:
             cursor = conn.cursor()
-            cursor.execute(f"SELECT * FROM jobs {order}")
+            cursor.execute(f"SELECT * FROM jobs {where_clause} {order}")
             return [self._row_to_job(r) for r in cursor.fetchall()]
 
     def get_jobs_by_status(self, status: JobStatus) -> List[JobPosting]:
@@ -146,8 +155,8 @@ class JobDatabase:
                         direct_url, salary_raw, salary_from, salary_to, salary_currency,
                         match_score, matched_skills, missing_skills, description_summary,
                         description_full, published_at, updated_at, first_seen_at,
-                        status, custom_notes, region_category, region_label
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        status, custom_notes, applied_url, region_category, region_label
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """, (
                     job.id, job.external_id, job.source, job.title, job.company, job.location,
                     1 if job.is_remote else 0, job.direct_url, job.salary.raw,
@@ -156,7 +165,7 @@ class JobDatabase:
                     json.dumps(job.missing_skills, ensure_ascii=False),
                     json.dumps(job.description_summary, ensure_ascii=False),
                     job.description_full, job.published_at, job.updated_at, job.first_seen_at,
-                    job.status.value, job.custom_notes, job.region_category, job.region_label
+                    job.status.value, job.custom_notes, job.applied_url, job.region_category, job.region_label
                 ))
                 conn.commit()
             return job, True, False
@@ -164,6 +173,7 @@ class JobDatabase:
             # Сохраняем пользовательский статус и заметки
             job.status = existing.status
             job.custom_notes = existing.custom_notes or job.custom_notes
+            job.applied_url = existing.applied_url or job.applied_url
             job.first_seen_at = existing.first_seen_at
 
             # Проверяем, обновилась ли вакансия
@@ -196,13 +206,19 @@ class JobDatabase:
                 conn.commit()
             return job, False, is_updated
 
-    def update_status_and_notes(self, job_id: str, status: JobStatus, custom_notes: Optional[str] = None):
+    def update_status_and_notes(self, job_id: str, status: JobStatus, custom_notes: Optional[str] = None, applied_url: Optional[str] = None):
         with self._get_connection() as conn:
             cursor = conn.cursor()
+            updates = ["status = ?"]
+            params = [status.value]
             if custom_notes is not None:
-                cursor.execute("UPDATE jobs SET status = ?, custom_notes = ? WHERE id = ?", (status.value, custom_notes, job_id))
-            else:
-                cursor.execute("UPDATE jobs SET status = ? WHERE id = ?", (status.value, job_id))
+                updates.append("custom_notes = ?")
+                params.append(custom_notes)
+            if applied_url is not None:
+                updates.append("applied_url = ?")
+                params.append(applied_url)
+            params.append(job_id)
+            cursor.execute(f"UPDATE jobs SET {', '.join(updates)} WHERE id = ?", tuple(params))
             conn.commit()
 
     def delete_job(self, job_id: str) -> bool:
@@ -215,24 +231,17 @@ class JobDatabase:
 
     def purge_blacklisted_jobs(self, scorer) -> int:
         """
-        Проверяет все существующие вакансии в БД через скорер и удаляет те,
-        которые заблокированы черным списком компаний, стоп-словами или исключенными регионами/таймзонами.
-        Возвращает количество удаленных вакансий.
+        ВАЖНО (Zero Data Loss): Вакансии НЕ удаляются из базы данных,
+        так как все данные и история сохраняются для последующей аналитики и воронки.
+        Возвращает 0.
         """
-        all_jobs = self.get_all_jobs(order_by_score=False)
-        deleted_count = 0
-        for job in all_jobs:
-            is_blocked, _ = scorer.is_blacklisted(job)
-            if is_blocked:
-                self.delete_job(job.id)
-                deleted_count += 1
-        return deleted_count
+        return 0
 
     def rescore_all_jobs(self, scorer) -> int:
         """
         Пересчитывает Match Score, навыки и регионы для всех вакансий в БД.
         """
-        all_jobs = self.get_all_jobs(order_by_score=False)
+        all_jobs = self.get_all_jobs(order_by_score=False, min_score=0)
         updated_count = 0
         for job in all_jobs:
             scored_job = scorer.score_job(job)
@@ -258,12 +267,14 @@ class JobDatabase:
                 updated_count += 1
         return updated_count
 
-    def get_stats(self) -> Dict[str, int]:
+    def get_stats(self, min_score: int = 1) -> Dict[str, int]:
         with self._get_connection() as conn:
             cursor = conn.cursor()
-            cursor.execute("SELECT status, COUNT(*) as cnt FROM jobs GROUP BY status")
+            where_clause = "WHERE match_score >= ?" if min_score > 0 else ""
+            params = (min_score,) if min_score > 0 else ()
+            cursor.execute(f"SELECT status, COUNT(*) as cnt FROM jobs {where_clause} GROUP BY status", params)
             counts = {row["status"]: row["cnt"] for row in cursor.fetchall()}
-            cursor.execute("SELECT COUNT(*) FROM jobs")
+            cursor.execute(f"SELECT COUNT(*) FROM jobs {where_clause}", params)
             total = cursor.fetchone()[0]
             counts["total"] = total
             return counts

@@ -3,16 +3,18 @@ import re
 import shutil
 from datetime import datetime
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import TYPE_CHECKING, Dict, List, Optional, Tuple
 
 from src.models.job import JobPosting, JobStatus
-from src.storage.db import JobDatabase
+
+if TYPE_CHECKING:
+    from src.storage.db import JobDatabase
 
 logger = logging.getLogger("job_hunter.tracker")
 
 
 class JobTrackerService:
-    def __init__(self, db: JobDatabase, project_root: Path):
+    def __init__(self, db: "JobDatabase", project_root: Path):
         self.db = db
         self.project_root = project_root
         self.tracker_file = project_root / "job_tracker.md"
@@ -34,21 +36,17 @@ class JobTrackerService:
         shutil.copy2(self.tracker_file, ts_backup)
         logger.info(f"Создан бекап трекера: {bak_file} и {ts_backup}")
 
-    def parse_existing_tracker(self) -> Dict[str, Tuple[JobStatus, str]]:
+    def parse_existing_tracker(self) -> Dict[str, Tuple[JobStatus, str, str]]:
         """
-        Парсит существующий job_tracker.md для сохранения пользовательских статусов и заметок.
-        Возвращает словарь: {job_id: (status, notes)}
+        Парсит существующий job_tracker.md для сохранения пользовательских статусов, заметок и ссылки на отклик.
+        Возвращает словарь: {job_id: (status, notes, applied_url)}
         """
         if not self.tracker_file.exists():
             return {}
 
-        result: Dict[str, Tuple[JobStatus, str]] = {}
+        result: Dict[str, Tuple[JobStatus, str, str]] = {}
         content = self.tracker_file.read_text(encoding="utf-8")
 
-        # Регулярка для строк вакансий в таблице / списке:
-        # Например: | [⭐] | [Senior QA](url) | Company | ... | `id:12345` | Заметки |
-        # Или: ### [⭐] Senior QA at Company (ID: `12345`)
-        # Проверяем маркеры ID
         id_pattern = re.compile(r"(?:`id:([a-f0-9]{16})`|ID:\s*`([a-f0-9]{16})`)")
         status_pattern = re.compile(r"(\[[\s⭐📨📅🎉❌🚫]\])")
 
@@ -64,24 +62,48 @@ class JobTrackerService:
             if status_match:
                 status = JobStatus.from_tracker_symbol(status_match.group(1))
 
-            # Поиск заметок (последняя колонка в таблице или после 'Заметки:')
             notes = ""
+            applied_url = ""
+
             if "|" in line:
-                parts = [p.strip() for p in line.split("|")]
-                if len(parts) >= 6:
-                    notes = parts[-2] if parts[-1] == "" else parts[-1]
+                table_cells = [p.strip() for p in line.strip().split("|")]
+                if table_cells and table_cells[0] == "":
+                    table_cells = table_cells[1:]
+                if table_cells and table_cells[-1] == "":
+                    table_cells = table_cells[:-1]
+
+                # Ищем позицию колонки с ID
+                id_idx = -1
+                for idx, cell in enumerate(table_cells):
+                    if f"id:{job_id}" in cell or f"ID: {job_id}" in cell or job_id in cell:
+                        id_idx = idx
+                        break
+
+                if id_idx != -1 and id_idx + 1 < len(table_cells):
+                    remaining = table_cells[id_idx + 1:]
+                    notes = remaining[0] if len(remaining) >= 1 else ""
+                    applied_url = remaining[1] if len(remaining) >= 2 else ""
+                elif len(table_cells) >= 8:
+                    notes = table_cells[7]
+                    if len(table_cells) >= 9:
+                        applied_url = table_cells[8]
             elif "Заметки:" in line:
                 notes = line.split("Заметки:", 1)[1].strip()
 
-            result[job_id] = (status, notes)
+            result[job_id] = (status, notes, applied_url)
 
         return result
 
     def sync_existing_tracker_to_db(self):
         """Синхронизирует ручные правки из job_tracker.md обратно в базу SQLite."""
         existing_data = self.parse_existing_tracker()
-        for job_id, (status, notes) in existing_data.items():
-            self.db.update_status_and_notes(job_id, status, notes if notes else None)
+        for job_id, (status, notes, applied_url) in existing_data.items():
+            self.db.update_status_and_notes(
+                job_id,
+                status,
+                notes if notes else None,
+                applied_url if applied_url else None,
+            )
 
     def process_and_store_jobs(self, incoming_jobs: List[JobPosting]) -> Tuple[List[JobPosting], List[JobPosting]]:
         """

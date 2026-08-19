@@ -139,7 +139,12 @@ def generate_digest_command(
     profile = load_search_profile(config_file)
     db = JobDatabase(settings.db_path)
     scorer = JobScorer(profile)
+    tracker = JobTrackerService(db, settings.project_root)
     reporter = JobReporter()
+
+    # Сначала синхронизируем ручные заметки и статус из job_tracker.md в базу
+    tracker.sync_existing_tracker_to_db()
+    tracker.backup_tracker_file()
 
     purged_count = db.purge_blacklisted_jobs(scorer)
     if purged_count > 0:

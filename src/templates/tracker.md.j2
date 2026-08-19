@@ -25,9 +25,9 @@
 
 ## 📋 Таблица вакансий
 
-| Статус | Match | Вакансия | Компания | Регион / Локация | Зарплата | ID | Заметки |
-| :---: | :---: | :--- | :--- | :--- | :--- | :---: | :--- |
-{% for job in jobs %}| {{ job.status.icon }} | **{{ job.match_score }}%** | [{{ job.title }}]({{ job.direct_url }}) | {{ job.company }} | {{ job.region_label }} ({{ job.location }}) | {{ job.salary.display() }} | `id:{{ job.id }}` | {{ job.custom_notes }} |
+| Статус | Match | Вакансия | Компания | Регион / Локация | Зарплата | ID | Заметки | Где отправлен отклик |
+| :---: | :---: | :--- | :--- | :--- | :--- | :---: | :--- | :--- |
+{% for job in jobs %}| {{ job.status.icon }} | **{{ job.match_score }}%** | [{{ job.title }}]({{ job.direct_url }}) | {{ job.company }} | {{ job.region_label }} ({{ job.location }}) | {{ job.salary.display() }} | `id:{{ job.id }}` | {{ job.custom_notes }} | {{ job.applied_url }} |
 {% endfor %}
 
 ---
@@ -52,6 +52,9 @@
 
 {% if job.custom_notes %}
 > **Ваша заметка:** {{ job.custom_notes }}
+{% endif %}
+{% if job.applied_url %}
+> **Где отправлен отклик:** {{ job.applied_url }}
 {% endif %}
 
 ---

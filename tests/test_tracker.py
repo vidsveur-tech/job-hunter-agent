@@ -65,7 +65,7 @@ def test_tracker_backup_and_status_sync(temp_db, tmp_path):
     # Проверяем парсер заметок и статусов
     data = tracker.parse_existing_tracker()
     assert "abcdef0123456789" in data
-    status, notes = data["abcdef0123456789"]
+    status, notes, applied_url = data["abcdef0123456789"]
     assert status == JobStatus.BOOKMARKED
     assert "Откликнулся через знакомого" in notes
 

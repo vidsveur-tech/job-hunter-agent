@@ -179,12 +179,137 @@ class JobScorer:
         "kubernetes": [r"\bkubernetes\b", r"\bk8s\b"],
     }
 
+    # Паттерны языков программирования
+    PYTHON_PATTERNS = [r"\bpython\b", r"\bpython3\b", r"\bpytest\b", r"\bpy\b"]
+    DISALLOWED_LANG_PATTERNS = {
+        "Java": r"\bjava\b(?!script)",
+        "C#": r"(?:(?:\b|_)c\s*#(?!\w)|(?:\b|_)csharp(?:\b|_)|(?:\b|_)\.net(?:\b|_))",
+        "Go": r"\b(?:golang|go\s*lang)\b|\b(?:язык\w*\s+go|стек\s*:\s*go|go\s*(?:developer|engineer|автотест\w*)|на\s+go|go\s*/|/\s*go)\b",
+        "Kotlin": r"\bkotlin\b",
+    }
+
+    # Паттерны грейдов Junior / Intern
+    JUNIOR_TITLE_PATTERN = r"\b(?:junior|jun|джуниор|джун|младший|intern|стажер|стажёр|trainee|ученик)\b"
+    JUNIOR_DESC_PATTERNS = [
+        r"\b(?:grade|грейд|level|уровень|позиция|position)\s*[:—\-]\s*(?:junior|jun|джуниор|джун|intern|стажер|стажёр|trainee|ученик)\b",
+        r"\b(?:junior|trainee|intern)\s+(?:qa|aqa|tester|тестировщик|инженер|engineer|разработчик|developer)\b",
+        r"\b(?:вакансия|позиция)\s+(?:для\s+)?(?:junior|стажера|стажёра|начинающего)\b",
+    ]
+
+    # Паттерны AI / LLM / ИИ
+    AI_PATTERNS = [
+        r"\b(?:ai|ии|llm|genai|generative\s*ai|chatgpt|gpt|openai|claude|нейросет\w*|искусственн\w*\s+интеллект\w*|machine\s*learning|ml)\b"
+    ]
+
+    # Паттерны Automation
+    AUTOMATION_PATTERNS = [
+        r"\b(?:automation|автоматизац\w*|автотест\w*|aqa|sdet|test\s*automation|automated\s*testing)\b"
+    ]
+
     def __init__(self, search_profile: SearchProfile):
         self.profile = search_profile
 
+    def _check_disallowed_languages(self, job: JobPosting) -> Tuple[bool, str]:
+        """
+        Правило 1 и 2:
+        - Если указан язык Java, C#, Go, Kotlin для автоматизации и НЕТ альтернативы Python -> исключить.
+        - Если указаны разные языки (включая Python) -> оставить.
+        - Если язык не указан вовсе -> оставить.
+        """
+        if not getattr(self.profile, "languages_filter", None) or not self.profile.languages_filter.enabled:
+            return False, ""
+
+        combined_text = f"{job.title}\n{job.description_full or ''}\n{' '.join(job.description_summary)}".lower()
+
+        matched_disallowed: List[str] = []
+        for lang_name, pat in self.DISALLOWED_LANG_PATTERNS.items():
+            if re.search(pat, combined_text):
+                matched_disallowed.append(lang_name)
+
+        if matched_disallowed:
+            has_python = any(re.search(pat, combined_text) for pat in self.PYTHON_PATTERNS)
+            if not has_python:
+                langs_str = ", ".join(matched_disallowed)
+                return True, f"Язык автоматизации: {langs_str} без альтернативы на Python"
+
+        return False, ""
+
+    def _check_grade_level(self, job: JobPosting) -> Tuple[bool, str]:
+        """
+        Правило 5:
+        - Если грейд не указан или указан middle/senior/lead -> подходит.
+        - Если указан junior/intern/trainee/стажер -> не подходит (исключить).
+        """
+        if not getattr(self.profile, "grades_filter", None) or not self.profile.grades_filter.enabled:
+            return False, ""
+
+        title_lower = job.title.lower()
+        if re.search(self.JUNIOR_TITLE_PATTERN, title_lower):
+            return True, f"Грейд Junior / Intern в названии: '{job.title}'"
+
+        desc_lower = (job.description_full or "").lower()
+        for pat in self.JUNIOR_DESC_PATTERNS:
+            if re.search(pat, desc_lower):
+                return True, "Грейд Junior / Intern в описании вакансии"
+
+        return False, ""
+
+    def _check_salary_threshold(self, job: JobPosting) -> Tuple[bool, str]:
+        """
+        Правило 3 и 4:
+        - Без указания зарплаты -> оставить (True подходит).
+        - Зарплата ниже 150 000 руб или эквивалента в USD/EUR -> исключить.
+        - Если указан диапазон, где верхняя планка >= 150 000 руб -> оставить.
+        """
+        sal = job.salary
+        if not sal or (sal.from_amount is None and sal.to_amount is None):
+            return False, ""  # Правило 3: без указания зарплаты берем
+
+        min_rub = getattr(self.profile.salary, "min_amount_rub", 150000) or 150000
+        rates = getattr(self.profile.salary, "rates_to_rub", {}) or {
+            "RUB": 1.0, "RUR": 1.0, "USD": 92.0, "EUR": 100.0, "KZT": 0.19, "BYN": 28.0, "GEL": 34.0, "GBP": 118.0
+        }
+
+        curr = (sal.currency or "RUB").upper().strip()
+        rate = rates.get(curr)
+        if rate is None:
+            if curr in ("$", "USDT"):
+                rate = rates.get("USD", 92.0)
+            elif curr == "€":
+                rate = rates.get("EUR", 100.0)
+            elif curr == "₸":
+                rate = rates.get("KZT", 0.19)
+            elif curr == "£":
+                rate = rates.get("GBP", 118.0)
+            else:
+                rate = 1.0
+
+        # Нормализация годовой зарплаты для зарубежных источников
+        from_amt = sal.from_amount
+        to_amt = sal.to_amount
+
+        if curr in ("USD", "EUR", "GBP"):
+            if to_amt and to_amt > 15000:
+                to_amt = to_amt / 12.0
+            if from_amt and from_amt > 15000:
+                from_amt = from_amt / 12.0
+
+        # Если есть верхняя планка (до N): проверяем, может ли она достигать 150k
+        if to_amt is not None:
+            to_rub = to_amt * rate
+            if to_rub < min_rub:
+                return True, f"Зарплата ниже 150 000 руб (макс. ~{int(to_rub):,} руб: {sal.display()})"
+        elif from_amt is not None:
+            from_rub = from_amt * rate
+            if from_rub < min_rub:
+                return True, f"Зарплата ниже 150 000 руб (~{int(from_rub):,} руб: {sal.display()})"
+
+        return False, ""
+
     def is_blacklisted(self, job: JobPosting) -> Tuple[bool, str]:
         """
-        Проверяет вакансию по черному списку компаний, стоп-словам, исключенным регионам и таймзонам.
+        Проверяет вакансию по черному списку компаний, стоп-словам, исключенным регионам,
+        таймзонам, грейду, языкам и зарплате.
         Возвращает (is_blacklisted, reason).
         """
         title_lower = job.title.lower()
@@ -199,7 +324,8 @@ class JobScorer:
 
         # 2. Проверка стоп-слов в названии
         for stop_title in self.profile.blacklist.stop_words_in_title:
-            pattern = rf"\b{re.escape(stop_title.lower())}\b"
+            escaped = re.escape(stop_title.lower()).replace(r"\*", r"\w*")
+            pattern = rf"\b{escaped}\b"
             if re.search(pattern, title_lower):
                 return True, f"Стоп-слово в названии: '{stop_title}'"
 
@@ -211,7 +337,8 @@ class JobScorer:
 
         # 4. Проверка стоп-слов в описании
         for stop_desc in self.profile.blacklist.stop_words_in_description:
-            pattern = rf"\b{re.escape(stop_desc.lower())}\b"
+            escaped = re.escape(stop_desc.lower()).replace(r"\*", r"\w*")
+            pattern = rf"\b{escaped}\b"
             if re.search(pattern, desc_lower):
                 return True, f"Стоп-фраза в описании: '{stop_desc}'"
 
@@ -230,11 +357,29 @@ class JobScorer:
                 if re.search(tz_pat, desc_lower) or re.search(tz_pat, title_lower):
                     return True, f"Неподходящий часовой пояс / ограничение локации (Америка/UTC-)"
 
+        # 7. Правило 5: Проверка грейда (Junior / Intern отсекаются)
+        is_junior, junior_reason = self._check_grade_level(job)
+        if is_junior:
+            return True, junior_reason
+
+        # 8. Правило 1 и 2: Проверка языков (Java/C#/Go/Kotlin без Python отсекаются)
+        is_bad_lang, lang_reason = self._check_disallowed_languages(job)
+        if is_bad_lang:
+            return True, lang_reason
+
+        # 9. Правило 3 и 4: Проверка минимальной зарплаты
+        is_low_sal, sal_reason = self._check_salary_threshold(job)
+        if is_low_sal:
+            return True, sal_reason
+
         return False, ""
 
     def _match_skill(self, skill: str, text_lower: str) -> bool:
         """Проверяет наличие навыка в тексте с учетом синонимов и границ слов."""
         key = skill.lower().strip()
+        # Игнорируем слово manual при расчете навыков (Правило 6)
+        if key in ("manual", "ручное", "ручной"):
+            return False
         if key in self.SKILL_PATTERNS:
             return any(re.search(pat, text_lower) for pat in self.SKILL_PATTERNS[key])
         pattern = rf"(?:\b|\_){re.escape(key)}(?:\b|\_)"
@@ -261,7 +406,7 @@ class JobScorer:
         title_lower = job.title.lower()
         loc_lower = (job.location or "").lower()
 
-        # 1. Совпадение первичных навыков (Primary skills: вес до 50 баллов)
+        # 1. Совпадение первичных навыков (Primary skills: вес до 45 баллов)
         matched_primary: List[str] = []
         missing_primary: List[str] = []
         for skill in self.profile.skills.primary:
@@ -270,13 +415,13 @@ class JobScorer:
             else:
                 missing_primary.append(skill)
 
-        # 2. Совпадение вторичных навыков (Secondary skills: вес до 25 баллов)
+        # 2. Совпадение вторичных навыков (Secondary skills: вес до 20 баллов)
         matched_secondary: List[str] = []
         for skill in self.profile.skills.secondary:
             if self._match_skill(skill, text_lower):
                 matched_secondary.append(skill)
 
-        # 3. Совпадение роли и модификаторов в названии (до 20 баллов)
+        # 3. Совпадение роли и модификаторов в названии (до 15 баллов)
         role_points = 0
         for kw in self.profile.keywords.mandatory_any:
             if re.search(rf"\b{re.escape(kw.lower())}\b", title_lower):
@@ -287,25 +432,42 @@ class JobScorer:
             if re.search(rf"\b{re.escape(mod.lower())}\b", title_lower):
                 role_points += 5
 
-        role_score = min(role_points, 20)  # макс 20 баллов
+        role_score = min(role_points, 15)  # макс 15 баллов
 
-        # 4. Бонус за идеальный целевой регион / часовой пояс (UTC+5..+12, Казахстан, Азия, ANZ)
+        # 4. Правило 6: Бонус за Automation (дополнительные баллы второй очереди: 10 баллов)
+        automation_bonus = 0
+        has_automation = any(re.search(pat, text_lower) for pat in self.AUTOMATION_PATTERNS)
+        if has_automation:
+            scoring_rules = getattr(self.profile, "scoring_rules", None)
+            automation_bonus = scoring_rules.automation_bonus if scoring_rules else 10
+            if "Automation" not in matched_primary and "Automation" not in matched_secondary:
+                matched_secondary.append("Automation")
+
+        # 5. Правило 7: Бонус за AI / LLM / ИИ (дополнительные баллы: 10 баллов)
+        ai_bonus = 0
+        has_ai = any(re.search(pat, text_lower) for pat in self.AI_PATTERNS)
+        if has_ai:
+            scoring_rules = getattr(self.profile, "scoring_rules", None)
+            ai_bonus = scoring_rules.ai_ml_bonus if scoring_rules else 10
+            if "AI / ИИ" not in matched_secondary:
+                matched_secondary.append("AI / ИИ")
+
+        # 6. Бонус за идеальный целевой регион / часовой пояс (UTC+5..+12, Казахстан, Азия, ANZ)
         timezone_bonus = 0
         if any(r in loc_lower for r in self.IDEAL_REGIONS_KEYWORDS) or reg_cat in ("cis_kz", "asia", "australia"):
             timezone_bonus = 5
 
-        # 5. Расчет составляющих скора
+        # 7. Расчет составляющих скора
         primary_total = len(self.profile.skills.primary) or 1
-        primary_score = (len(matched_primary) / primary_total) * 50.0  # макс 50 баллов
+        primary_score = (len(matched_primary) / primary_total) * 45.0  # макс 45 баллов
 
         if self.profile.skills.secondary:
-            # Насыщение вторичного стека (5–6 инструментов дают полный балл)
-            sec_saturation = min(6, len(self.profile.skills.secondary))
-            secondary_score = min(25.0, (len(matched_secondary) / sec_saturation) * 25.0)  # макс 25 баллов
+            sec_saturation = min(5, len(self.profile.skills.secondary))
+            secondary_score = min(20.0, (len(matched_secondary) / sec_saturation) * 20.0)  # макс 20 баллов
         else:
             secondary_score = 0.0
 
-        total_score = int(primary_score + secondary_score + role_score + timezone_bonus)
+        total_score = int(primary_score + secondary_score + role_score + automation_bonus + ai_bonus + timezone_bonus)
         total_score = max(0, min(100, total_score))
 
         job.match_score = total_score
