@@ -620,8 +620,7 @@
                 <button class="tab-btn" data-filter="applied">📨 Отклики ({{ stats.applied | default(0) }})</button>
                 <button class="tab-btn" data-filter="new">🔥 В работе ({{ stats.new | default(0) }})</button>
                 <button class="tab-btn" data-filter="rejected">❌ Отказы ({{ stats.rejected | default(0) }})</button>
-                <button class="tab-btn" data-filter="archived">🚫 Пропуски ({{ stats.archived | default(0) }})</button>
-                <button class="tab-btn" data-filter="russia">🇷🇺 Россия ({{ region_counts.russia }})</button>
+                {% if region_counts.russia %}<button class="tab-btn" data-filter="russia">🇷🇺 Россия ({{ region_counts.russia }})</button>{% endif %}
                 <button class="tab-btn" data-filter="europe">🇪🇺 Европа ({{ region_counts.europe }})</button>
                 <button class="tab-btn" data-filter="cis_kz">🇰🇿 СНГ ({{ region_counts.cis_kz }})</button>
                 {% if region_counts.asia %}<button class="tab-btn" data-filter="asia">🌏 Азия ({{ region_counts.asia }})</button>{% endif %}

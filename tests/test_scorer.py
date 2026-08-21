@@ -13,7 +13,7 @@ def sample_profile():
         ),
         work_format=WorkFormatConfig(remote_only=True),
         target_regions=["Kazakhstan", "Singapore", "Australia", "Europe", "Worldwide Remote"],
-        excluded_regions=["USA", "US", "United States", "Canada", "LATAM", "Brazil", "Mexico"],
+        excluded_regions=["Russia", "Россия", "РФ", "Russian Federation", "USA", "US", "United States", "Canada", "LATAM", "Brazil", "Mexico"],
         timezones=TimezonesConfig(min_utc=0, max_utc=12, ideal_min_utc=5, ideal_max_utc=12, strict_filter=True),
         skills=SkillsConfig(
             primary=["Python", "Playwright", "Pytest", "Selenium", "API", "SQL"],
@@ -22,7 +22,7 @@ def sample_profile():
         blacklist=BlacklistConfig(
             companies=["ScamCorp", "BadAgency"],
             stop_words_in_title=["1C", "Manual only", "Intern"],
-            stop_words_in_description=["работа в офисе"],
+            stop_words_in_description=["работа в офисе", "только на территории рф", "только по рф", "must reside in russia"],
         ),
     )
 
@@ -58,6 +58,88 @@ def test_scorer_stop_words_title(sample_profile):
     is_blocked, reason = scorer.is_blacklisted(job)
     assert is_blocked is True
     assert "1C" in reason
+
+
+def test_scorer_stop_words_performance_in_title(sample_profile):
+    sample_profile.blacklist.stop_words_in_title.extend(["Performance*", "Performance", "Нагрузочн*"])
+    scorer = JobScorer(sample_profile)
+
+    # 1. Вакансия с Performance в названии должна блокироваться
+    job_perf = JobPosting(
+        external_id="perf-1",
+        source="JetBrains",
+        title="QA Performance Engineer (YouTrack)",
+        company="JetBrains",
+        location="Munich, Germany; Paphos, Cyprus",
+        direct_url="https://job-boards.eu.greenhouse.io/jetbrains/jobs/4907234101",
+        description_full="Python Playwright performance test automation",
+    )
+    is_blocked, reason = scorer.is_blacklisted(job_perf)
+    assert is_blocked is True
+    assert "Performance" in reason
+    assert scorer.score_job(job_perf).match_score == 0
+
+    # 2. Вакансия с «Нагрузочное тестирование» в названии должна блокироваться
+    job_load = JobPosting(
+        external_id="perf-2",
+        source="Test",
+        title="Тестировщик (нагрузочное тестирование)",
+        company="Tech Co",
+        location="Europe",
+        direct_url="https://example.com/load",
+        description_full="Python Playwright API",
+    )
+    is_blocked, reason = scorer.is_blacklisted(job_load)
+    assert is_blocked is True
+    assert "Нагрузочн*" in reason
+
+    # 3. Вакансия с performance только в описании (но не в названии) НЕ должна блокироваться
+    job_aqa = JobPosting(
+        external_id="aqa-perf-desc",
+        source="Test",
+        title="Senior QA Automation Engineer",
+        company="Tech Co",
+        location="Europe",
+        direct_url="https://example.com/aqa",
+        description_full="We build high-performance systems and optimize test execution performance with Python and Playwright.",
+    )
+    is_blocked, reason = scorer.is_blacklisted(job_aqa)
+    assert is_blocked is False
+    assert scorer.score_job(job_aqa).match_score > 0
+
+
+def test_scorer_stop_words_linguistic_in_title(sample_profile):
+    sample_profile.blacklist.stop_words_in_title.extend(["Linguistic*", "Лингвист*", "Localization*"])
+    scorer = JobScorer(sample_profile)
+
+    # 1. Вакансия с Linguistic в названии
+    job_ling = JobPosting(
+        external_id="ling-1",
+        source="Jobicy",
+        title="Norwegian Tech Linguistic Tester",
+        company="Welo Global",
+        location="Worldwide",
+        direct_url="https://example.com/ling",
+        description_full="Language testing and quality assurance.",
+    )
+    is_blocked, reason = scorer.is_blacklisted(job_ling)
+    assert is_blocked is True
+    assert "Linguistic*" in reason
+    assert scorer.score_job(job_ling).match_score == 0
+
+    # 2. Вакансия с Лингвист в названии
+    job_ru_ling = JobPosting(
+        external_id="ling-2",
+        source="Test",
+        title="Тестировщик-лингвист (AI QA)",
+        company="Global Tech",
+        location="Worldwide",
+        direct_url="https://example.com/ru-ling",
+        description_full="Проверка качества ответов языковых моделей.",
+    )
+    is_blocked, reason = scorer.is_blacklisted(job_ru_ling)
+    assert is_blocked is True
+    assert "Лингвист*" in reason
 
 
 def test_scorer_stop_words_wildcard(sample_profile):
@@ -137,6 +219,84 @@ def test_scorer_excluded_regions(sample_profile):
     is_blocked, reason = scorer.is_blacklisted(job_latam)
     assert is_blocked is True
     assert "LATAM" in reason
+
+    # Вакансии из России и городов РФ (должны блокироваться)
+    russian_locations = [
+        "Москва",
+        "Москва, р-н Коптево",
+        "Санкт-Петербург",
+        "Калуга, улица Гагарина, 1",
+        "Тула, р-н Советский",
+        "Новосибирск",
+        "Одинцово",
+        "Зеленоград",
+        "Нижний Новгород",
+        "Орел",
+        "Россия",
+    ]
+    for loc in russian_locations:
+        job_ru = JobPosting(
+            external_id=f"ru-{loc}",
+            source="HeadHunter",
+            title="QA Automation Engineer",
+            company="RuTech",
+            location=loc,
+            direct_url="https://hh.ru/vacancy/123",
+            description_full="Python Playwright Pytest API SQL",
+        )
+        is_blocked, reason = scorer.is_blacklisted(job_ru)
+        assert is_blocked is True, f"Локация '{loc}' должна быть заблокирована"
+        assert scorer.score_job(job_ru).match_score == 0
+
+
+def test_scorer_keep_foreign_headhunter_jobs(sample_profile):
+    """Проверяет, что вакансии HeadHunter для Казахстана, Кипра, Грузии, Беларуси и др. сохраняются."""
+    scorer = JobScorer(sample_profile)
+
+    foreign_hh_cases = [
+        ("Алматы", "cis_kz"),
+        ("Астана", "cis_kz"),
+        ("Минск", "cis_kz"),
+        ("Тбилиси", "cis_kz"),
+        ("Белград", "europe"),
+        ("Черногория", "europe"),
+        ("Лимасол", "europe"),
+    ]
+
+    for loc, expected_cat in foreign_hh_cases:
+        job_foreign = JobPosting(
+            external_id=f"hh-{loc}",
+            source="HeadHunter",
+            title="Senior QA Automation Engineer",
+            company="Global Solutions",
+            location=loc,
+            direct_url="https://hh.ru/vacancy/456",
+            description_full="Python Playwright Pytest API SQL Docker",
+        )
+        is_blocked, reason = scorer.is_blacklisted(job_foreign)
+        assert is_blocked is False, f"Локация '{loc}' НЕ должна блокироваться. Причина блокировки: {reason}"
+        scored = scorer.score_job(job_foreign)
+        assert scored.match_score > 0, f"Match score для '{loc}' должен быть > 0"
+        assert scored.region_category == expected_cat
+
+
+def test_scorer_stop_words_russia_residency(sample_profile):
+    """Проверяет отсечение вакансий с жестким требованием нахождения на территории РФ в описании."""
+    scorer = JobScorer(sample_profile)
+
+    job_remote_ru_only = JobPosting(
+        external_id="ru-desc-1",
+        source="HeadHunter",
+        title="QA Automation Engineer",
+        company="TechCorp",
+        location="Remote",
+        direct_url="https://example.com/ru-desc",
+        description_full="Удаленная работа. Кандидат должен находиться только на территории РФ. Стек: Python, Playwright.",
+    )
+    is_blocked, reason = scorer.is_blacklisted(job_remote_ru_only)
+    assert is_blocked is True
+    assert "только на территории рф" in reason
+    assert scorer.score_job(job_remote_ru_only).match_score == 0
 
 
 def test_scorer_timezone_strict_filter(sample_profile):
@@ -398,6 +558,21 @@ def test_language_filter_disallowed_without_python(sample_profile):
     assert "Go" in reason
     assert scorer.score_job(job_go).match_score == 0
 
+    # 5. Вакансия только на JavaScript / JS
+    job_js = JobPosting(
+        external_id="lang-js",
+        source="Test",
+        title="QA Automation Engineer (JavaScript / Cypress)",
+        company="JSTech",
+        direct_url="https://example.com/js",
+        description_full="Опыт автоматизации на JavaScript (JS), Playwright, Cypress.",
+    )
+    is_blocked, reason = scorer.is_blacklisted(job_js)
+    assert is_blocked is True
+    assert "JavaScript" in reason
+    assert "без альтернативы на Python" in reason
+    assert scorer.score_job(job_js).match_score == 0
+
 
 def test_language_filter_allowed_with_python_choice(sample_profile):
     scorer = JobScorer(sample_profile)
@@ -414,6 +589,21 @@ def test_language_filter_allowed_with_python_choice(sample_profile):
     is_blocked, reason = scorer.is_blacklisted(job_multi)
     assert is_blocked is False
     scored = scorer.score_job(job_multi)
+    assert scored.match_score > 0
+    assert "Python" in scored.matched_skills
+
+    # Вакансия с выбором: JavaScript или Python
+    job_js_py = JobPosting(
+        external_id="lang-js-py",
+        source="Test",
+        title="Senior QA Automation Engineer (Python / JS)",
+        company="WebTech",
+        direct_url="https://example.com/js-py",
+        description_full="Опыт написания автотестов на JavaScript или Python. Playwright, Pytest.",
+    )
+    is_blocked, reason = scorer.is_blacklisted(job_js_py)
+    assert is_blocked is False
+    scored = scorer.score_job(job_js_py)
     assert scored.match_score > 0
     assert "Python" in scored.matched_skills
 

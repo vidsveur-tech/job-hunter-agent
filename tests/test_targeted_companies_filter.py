@@ -232,3 +232,27 @@ def test_qa_jetbrains_jobs_pass_scoring(scorer):
     assert "Python" in scored.matched_skills
     assert "Playwright" in scored.matched_skills
 
+
+def test_ignitetech_jobs_are_blacklisted(scorer):
+    """
+    Проверяет, что вакансии компании IgniteTech блокируются черным списком компаний.
+    """
+    ignite_job = JobPosting(
+        external_id="ignite_1",
+        source="LinkedIn",
+        title="Lead QA Automation Engineer",
+        company="IgniteTech",
+        location="Worldwide Remote",
+        is_remote=True,
+        direct_url="https://example.com/ignitetech-qa",
+        description_full="Python, Playwright, Pytest, API testing automation.",
+    )
+
+    is_blocked, reason = scorer.is_blacklisted(ignite_job)
+    assert is_blocked is True
+    assert "IgniteTech" in reason
+
+    scored = scorer.score_job(ignite_job)
+    assert scored.match_score == 0
+
+

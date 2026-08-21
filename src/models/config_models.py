@@ -43,7 +43,7 @@ class SalaryConfig(BaseModel):
 class LanguagesFilterConfig(BaseModel):
     enabled: bool = True
     disallowed_without_python: List[str] = Field(default_factory=lambda: [
-        "java", "c#", "csharp", ".net", "go", "golang", "kotlin"
+        "java", "javascript", "js", "c#", "csharp", ".net", "go", "golang", "kotlin"
     ])
     allowed_alternatives: List[str] = Field(default_factory=lambda: [
         "python", "python3", "pytest", "py"

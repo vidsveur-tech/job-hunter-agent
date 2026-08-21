@@ -10,7 +10,7 @@
 * **Всего вакансий в выдаче:** {{ total_found }}
 
 ### 🌍 Распределение по регионам:
-* **🇷🇺 Россия:** {{ region_counts.russia | default(0) }}
+{% if region_counts.russia %}* **🇷🇺 Россия:** {{ region_counts.russia }}{% endif %}
 * **🇰🇿 СНГ и Казахстан (без РФ):** {{ region_counts.cis_kz | default(0) }}
 * **🇪🇺 Европа:** {{ region_counts.europe | default(0) }}
 * **🌏 Азия:** {{ region_counts.asia | default(0) }}
