@@ -1,4 +1,4 @@
-# 🎯 QA / Automation Job Tracker
+# 🎯 {{ title | default('QA / Automation Job Tracker') }}
 
 > **Инструкция по трекингу в IDE:**
 > Вы можете менять статус прямо в таблице или карточке, заменяя иконку:
@@ -7,16 +7,18 @@
 > * `[📨]` — Отклик отправлен (допишите дату в Заметках)
 > * `[📅]` — Собеседование (допишите дату и ссылку в Заметках)
 > * `[🎉]` — Оффер
+{% if not is_active_only %}
 > * `[❌]` — Отказ
 > * `[🚫]` — Пропуск (скрыть)
+{% endif %}
 > 
-> *Файл автоматически защищен: перед каждым обновлением создается резервная копия `job_tracker.md.bak`.*
+> *Файл автоматически защищен: перед каждым обновлением создается резервная копия `{{ backup_filename | default('job_tracker.md.bak') }}`.*
 
 ---
 
 ## 📊 Сводка по статусам и регионам
-* **Всего отслеживается:** {{ stats.total }}
-* **Новые:** {{ stats.new | default(0) }} | **В закладках:** {{ stats.bookmarked | default(0) }} | **Отклики:** {{ stats.applied | default(0) }} | **Собеседования:** {{ stats.interview | default(0) }} | **Офферы:** {{ stats.offer | default(0) }} | **Отказы:** {{ stats.rejected | default(0) }} | **Пропуски:** {{ stats.archived | default(0) }}
+* **Всего {{ 'активно' if is_active_only else 'отслеживается' }}:** {{ stats.total }}
+* **Новые:** {{ stats.new | default(0) }} | **В закладках:** {{ stats.bookmarked | default(0) }} | **Отклики:** {{ stats.applied | default(0) }} | **Собеседования:** {{ stats.interview | default(0) }} | **Офферы:** {{ stats.offer | default(0) }}{% if not is_active_only %} | **Отказы:** {{ stats.rejected | default(0) }} | **Пропуски:** {{ stats.archived | default(0) }}{% endif %}
 
 **По регионам:**
 * {% if region_counts.russia %}🇷🇺 Россия: {{ region_counts.russia }} | {% endif %}🇰🇿 СНГ и Казахстан (без РФ): {{ region_counts.cis_kz | default(0) }} | 🇪🇺 Европа: {{ region_counts.europe | default(0) }} | 🌏 Азия: {{ region_counts.asia | default(0) }} | 🇦🇺 Австралия & ANZ: {{ region_counts.australia | default(0) }} | 🌐 Global: {{ region_counts.global | default(0) }}

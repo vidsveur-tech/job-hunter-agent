@@ -62,6 +62,12 @@ def test_tracker_backup_and_status_sync(temp_db, tmp_path):
 | [⭐] | **85%** | [QA Lead](url) | CoolCo | Remote | 100k | `id:abcdef0123456789` | Откликнулся через знакомого |
 """, encoding="utf-8")
 
+    active_tracker_file = tmp_path / "job_tracker_active.md"
+    active_tracker_file.write_text("""
+# Active Tracker
+| [📨] | **90%** | [Senior QA](url) | StarCo | Remote | 150k | `id:1234567890abcdef` | 24.08 Отправила резюме | https://starco.com |
+""", encoding="utf-8")
+
     # Проверяем парсер заметок и статусов
     data = tracker.parse_existing_tracker()
     assert "abcdef0123456789" in data
@@ -69,9 +75,16 @@ def test_tracker_backup_and_status_sync(temp_db, tmp_path):
     assert status == JobStatus.BOOKMARKED
     assert "Откликнулся через знакомого" in notes
 
-    # Проверяем создание бекапа
+    assert "1234567890abcdef" in data
+    status2, notes2, applied_url2 = data["1234567890abcdef"]
+    assert status2 == JobStatus.APPLIED
+    assert "24.08 Отправила резюме" in notes2
+    assert applied_url2 == "https://starco.com"
+
+    # Проверяем создание бекапов
     tracker.backup_tracker_file()
     assert (tmp_path / "job_tracker.md.bak").exists()
+    assert (tmp_path / "job_tracker_active.md.bak").exists()
 
 
 def test_infer_status_from_notes():

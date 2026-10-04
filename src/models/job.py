@@ -147,11 +147,19 @@ class SalaryInfo(BaseModel):
 
 
 def generate_canonical_hash(company: str, title: str, external_id: str = "") -> str:
-    """Генерирует уникальный SHA256 хэш на основе нормализованного названия компании и должности."""
+    """
+    Генерирует канонический хэш вакансии для надежной дедупликации.
+    Связка (company + title) уникальна: агрегаторы часто отдают одну и ту же вакансию
+    с разными случайными query-токенными external_id.
+    """
     norm_comp = "".join(ch for ch in company.lower().strip() if ch.isalnum())
     norm_title = "".join(ch for ch in title.lower().strip() if ch.isalnum())
-    norm_id = str(external_id).strip()
-    raw = f"{norm_comp}::{norm_title}::{norm_id}"
+    # Если заголовок или компания пустые, подмешиваем id
+    if not norm_comp or not norm_title:
+        norm_id = str(external_id).strip()
+        raw = f"{norm_comp}::{norm_title}::{norm_id}"
+    else:
+        raw = f"{norm_comp}::{norm_title}"
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16]
 
 

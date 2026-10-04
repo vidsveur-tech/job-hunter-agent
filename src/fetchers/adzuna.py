@@ -29,32 +29,66 @@ class AdzunaFetcher(BaseJobFetcher):
             return []
 
         jobs: List[JobPosting] = []
-        # Целевые страны для Adzuna: au (Australia), nz (New Zealand), sg (Singapore), in (India), gb (UK)
-        target_countries = ["au", "nz", "sg", "gb", "in"]
-        keywords = "QA automation Python"
+        import datetime
+        import random
+
+        # Разделение 10 стран по дням недели (0 = Понедельник ... 6 = Воскресенье)
+        # Каждая страна появляется регулярно, в дни выходных - сводный опрос
+        WEEKDAY_COUNTRY_SCHEDULE = {
+            0: ["sg", "au", "nz"],        # Понедельник: Азия / Океания
+            1: ["de", "nl", "at"],        # Вторник: Центральная / Западная Европа
+            2: ["es", "it", "fr", "pl"],  # Среда: Южная и Восточная Европа
+            3: ["sg", "de", "nl"],        # Четверг: Микс топ-хабов (Азия + ЕС)
+            4: ["au", "nz", "es", "pl"],  # Пятница: Океания + Европа
+            5: ["sg", "au", "at", "it"],  # Суббота: Ротация
+            6: ["de", "fr", "es", "nl"],  # Воскресенье: Ротация
+        }
+
+        weekday = datetime.datetime.now().weekday()
+        target_countries = WEEKDAY_COUNTRY_SCHEDULE.get(weekday, ["sg", "de", "nl", "au"])
+
+        # Базовые запросы для чередования
+        search_terms = ["QA Automation", "Test Automation Engineer"]
+
+        # Создаем перемешанные пары (страна, ключевое слово)
+        queries = []
+        for country in target_countries:
+            for term in search_terms:
+                queries.append((country, term))
+        random.shuffle(queries)
+
+        logger.info(
+            f"[{self.name}] День недели: {weekday}. Целевые страны: {target_countries}. "
+            f"Запланировано поисковых комбинаций: {len(queries)}"
+        )
 
         try:
             async with self.get_client() as client:
-                for country in target_countries:
-                    url = f"https://api.adzuna.com/v1/api/jobs/{country}/search/1"
-                    params = {
-                        "app_id": self.app_id,
-                        "app_key": self.app_key,
-                        "results_per_page": 20,
-                        "what": keywords,
-                        "content-type": "application/json",
-                    }
-                    response = await client.get(url, params=params)
-                    if response.status_code != 200:
-                        logger.warning(f"[{self.name}] Ошибка API ({country}) {response.status_code}: {response.text[:150]}")
-                        continue
+                for country, term in queries:
+                    # Забираем до 2 страниц по 50 вакансий для глубокого охвата
+                    for page in [1, 2]:
+                        url = f"https://api.adzuna.com/v1/api/jobs/{country}/search/{page}"
+                        params = {
+                            "app_id": self.app_id,
+                            "app_key": self.app_key,
+                            "results_per_page": 50,
+                            "what": term,
+                            "content-type": "application/json",
+                        }
+                        response = await client.get(url, params=params)
+                        if response.status_code != 200:
+                            logger.warning(f"[{self.name}] Ошибка API ({country}, '{term}', стр.{page}) {response.status_code}")
+                            break
 
-                    data = response.json()
-                    results = data.get("results", [])
-                    for item in results:
-                        job = self._parse_item(item, country)
-                        if job:
-                            jobs.append(job)
+                        data = response.json()
+                        results = data.get("results", [])
+                        if not results:
+                            break
+
+                        for item in results:
+                            job = self._parse_item(item, country)
+                            if job:
+                                jobs.append(job)
 
         except Exception as e:
             logger.error(f"[{self.name}] Исключение при запросе: {e}", exc_info=True)
@@ -83,6 +117,10 @@ class AdzunaFetcher(BaseJobFetcher):
             cleaned_desc = clean_html(raw_desc)
             desc_lines = [l for l in cleaned_desc.split("\n") if len(l) > 30]
             summary = desc_lines[:3] if desc_lines else ["Смотрите подробное описание по ссылке."]
+
+            # Проверяем реальный признак удаленки в тексте или локации
+            full_text = f"{title} {location} {cleaned_desc}".lower()
+            is_remote = any(w in full_text for w in ["remote", "удален", "удалён", "work from home", "wfh", "anywhere"])
 
             return JobPosting(
                 external_id=job_id,

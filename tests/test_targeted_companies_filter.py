@@ -73,11 +73,11 @@ def test_qa_epam_jobs_pass_scoring(scorer):
     qa_job = JobPosting(
         external_id="epam_qa_1",
         source="EPAM Systems",
-        title="Lead Test Automation Engineer in Python",
+        title="Senior Test Automation Engineer in Python",
         company="EPAM Systems",
         location="Kazakhstan / Remote",
         is_remote=True,
-        direct_url="https://careers.epam.com/en/vacancy/lead-test-automation-python",
+        direct_url="https://careers.epam.com/en/vacancy/senior-test-automation-python",
         description_full="Python, Playwright, Pytest, Docker, CI/CD, API test automation framework architecture.",
     )
 

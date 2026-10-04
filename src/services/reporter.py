@@ -29,17 +29,28 @@ class JobReporter:
             "other": sum(1 for j in jobs if j.region_category == "other"),
         }
 
-    def generate_tracker_md(self, jobs: List[JobPosting], stats: Dict[str, int]) -> Path:
-        """Генерирует и записывает job_tracker.md."""
+    def generate_tracker_md(
+        self,
+        jobs: List[JobPosting],
+        stats: Dict[str, int],
+        filename: str = "job_tracker.md",
+        title: str = "QA / Automation Job Tracker",
+        is_active_only: bool = False,
+        backup_filename: str = "job_tracker.md.bak",
+    ) -> Path:
+        """Генерирует и записывает Markdown-трекер вакансий."""
         template = self.jinja_env.get_template("tracker.md.j2")
         rendered = template.render(
             jobs=jobs,
             stats=stats,
             region_counts=self._calculate_region_counts(jobs),
             updated_at=datetime.now().strftime("%Y-%m-%d %H:%M"),
+            title=title,
+            is_active_only=is_active_only,
+            backup_filename=backup_filename,
         )
 
-        out_path = self.output_dir / "job_tracker.md"
+        out_path = self.output_dir / filename
         out_path.write_text(rendered, encoding="utf-8")
         return out_path
 

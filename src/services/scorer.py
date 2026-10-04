@@ -1,7 +1,7 @@
 import re
 from typing import Dict, List, Tuple
 from src.models.config_models import SearchProfile
-from src.models.job import JobPosting
+from src.models.job import JobPosting, JobStatus
 
 
 def classify_region(location: str) -> Tuple[str, str]:
@@ -147,15 +147,68 @@ class JobScorer:
     # Паттерны ограничений по региону Америка и отрицательным таймзонам
     AMERICA_TIMEZONE_PATTERNS = [
         r"\b(?:only|based|located|reside|authorized|living|legal)\s+(?:in|to\s+work\s+in)\s+(?:the\s+)?(?:us|usa|united states|canada|latam|latin america|north america|south america)\b",
-        r"\b(?:us|usa|canada|latam|latin america|north america|south america)\s+(?:only|citizens?|residents?)\b",
-        r"\b(?:est|pst|cst|mst|edt|pdt|cdt|mdt)\s+(?:time\s*zone|timezone|hours|working\s*hours)\b",
+        r"\b(?:us|usa|canada|latam|latin america|north america|south america)\s+(?:only|citizens?|residents?|based)\b",
+        r"\b(?:est|pst|cst|mst|edt|pdt|cdt|mdt|pt|et|ct|mt)\s+(?:time\s*zone|timezone|hours|working\s*hours|team)\b",
+        r"\b(?:pacific|eastern|central|mountain)\s+(?:time|standard\s+time|daylight\s+time)\b",
+        r"\baligned\s+with\s+(?:the\s+)?(?:pacific|eastern|central|mountain|us)\b",
+        r"\b(?:within\s+us\s+eastern|us\s+eastern\s*\(?est\)?)\b",
         r"\b(?:utc|gmt)\s*[-−]\s*[1-9]\b",
+        r"\b(?:tampa|florida|california|new york|texas)\b",
+        r"\b(?:only\s+w2|w2\s+only|w2\s+contract|c2c)\b",
+        r"\b(?:latin\s*america|mexico\s+or\s+argentina)\b",
+    ]
+
+    # Паттерны офисной / гибридной работы и строгих локальных привязок при remote_only
+    WORK_FORMAT_RESTRICTION_PATTERNS = [
+        r"\b(?:fully|strictly|100%)\s+on[- ]?site\b",
+        r"\bon[- ]?site\s+position\b",
+        r"\bon[- ]?site\s+working\s+mode\b",
+        r"\bin\s+an\s+onsite\s+working\b",
+        r"\bon\s+site\b",
+        r"\bwork\s+from\s+our\s+office\b",
+        r"\bbased\s+at\s+our\s+office\b",
+        r"\bhybrid[- ]by[- ]design\b",
+        r"\bhybrid\s+work\s+model\b",
+        r"\bhybrid\s+role\b",
+        r"\bhybrid\s+with\s+potential\s+remote\b",
+        r"\bh[íi]brido\b",
+        r"\bpresencial\b",
+        r"\bvor\s+ort\b",
+        r"\bsur\s+site\b",
+        r"\bpraca\s+hybrydowa\b",
+        r"\blavoro\s+ibrido\b",
+        r"\bpotential\s+remote\s+work\s+within\s+[a-zа-я]+\b",
+        r"\bremote\s+within\s+(?!taiwan|thailand|singapore|australia|new zealand)[a-zа-я]+\b",
+        r"\bopportunity\s+to\s+work\s+remotely\s+within\s+[a-zа-я]+\b",
+        r"\bwork\s+remotely\s+within\s+(?!taiwan|thailand|singapore|australia|new zealand)[a-zа-я]+\b",
+        r"\bdv\s+cleared\b",
+        r"\bsecurity\s+clearance\b",
+    ]
+
+    # Паттерны исключенных регионов и сомнительных сайтов в URL
+    EXCLUDED_URL_PATTERNS = [
+        r"/us/job/",
+        r"/jobs/us/",
+        r"bebee\.com/us/",
+        r"us\.trabajo\.org",
+        r"trabajo\.org/job-",
+        r"united-states",
+        r"costa-rica",
+        r"latam-based",
+        r"-spain--e[0-9a-f]+",
+    ]
+
+    # Паттерны легаси/миграционных чужих стеков (например Gonkey / Java миграции)
+    DISALLOWED_MIGRATION_PATTERNS = [
+        r"\b(?:transition|migrate|migrating)\s+(?:from\s+)?java\b",
+        r"\bgonkey\b",
     ]
 
     IDEAL_REGIONS_KEYWORDS = [
         "kazakhstan", "казахстан", "almaty", "алматы", "astana", "астана",
         "singapore", "сингапур", "hong kong", "гонконг", "malaysia", "малайзия",
         "philippines", "филиппины", "thailand", "таиланд", "vietnam", "вьетнам",
+        "taiwan", "тайвань", "taipei", "тайбэй",
         "australia", "австралия", "sydney", "melbourne", "new zealand", "новая зеландия",
         "apac", "anz", "asia", "азия", "central asia", "bali",
     ]
@@ -164,7 +217,7 @@ class JobScorer:
     SKILL_PATTERNS: Dict[str, List[str]] = {
         "python": [r"\bpython\b", r"\bpython3\b", r"\bpy\b"],
         "playwright": [r"\bplaywright\b"],
-        "api": [r"\bapi\b", r"\bapis\b", r"\brest[\s_-]*api\b", r"\brestful\b", r"\bapi[\s-]*(?:тестирован|test|automat)"],
+        "api": [r"\bapi\b", r"\bapis\b", r"\brest[\s_-]*api\b", r"\brestful\b", r"\brest\b", r"\brest[\s_-]*assured\b", r"\bapi[\s-]*(?:тестирован|test|automat)"],
         "docker": [r"\bdocker\b", r"\bcontainerization\b", r"\bконтейнериз"],
         "allure": [r"\ballure\b", r"\ballure[\s_-]*report\b", r"\ballure[\s_-]*testops\b"],
         "jira": [r"\bjira\b", r"\bджира\b"],
@@ -185,14 +238,18 @@ class JobScorer:
         "kubernetes": [r"\bkubernetes\b", r"\bk8s\b"],
     }
 
-    # Паттерны языков программирования
-    PYTHON_PATTERNS = [r"\bpython\b", r"\bpython3\b", r"\bpytest\b", r"\bpy\b"]
+    # Паттерны допустимых и недопустимых языков автоматизации
+    ALLOWED_LANG_PATTERNS = [
+        r"\bpython\b", r"\bpython3\b", r"\bpytest\b", r"\bpy\b",
+        r"\bplaywright\b",
+        r"\bjavascript\b", r"\bjs\b",
+        r"\btypescript\b", r"\bts\b",
+    ]
     DISALLOWED_LANG_PATTERNS = {
         "Java": r"\bjava\b(?!script)",
-        "JavaScript": r"\b(?:javascript|js)\b",
+        "Kotlin": r"\bkotlin\b",
         "C#": r"(?:(?:\b|_)c\s*#(?!\w)|(?:\b|_)csharp(?:\b|_)|(?:\b|_)\.net(?:\b|_))",
         "Go": r"\b(?:golang|go\s*lang)\b|\b(?:язык\w*\s+go|стек\s*:\s*go|go\s*(?:developer|engineer|автотест\w*)|на\s+go|go\s*/|/\s*go)\b",
-        "Kotlin": r"\bkotlin\b",
     }
 
     # Паттерны грейдов Junior / Intern
@@ -234,10 +291,10 @@ class JobScorer:
                 matched_disallowed.append(lang_name)
 
         if matched_disallowed:
-            has_python = any(re.search(pat, combined_text) for pat in self.PYTHON_PATTERNS)
-            if not has_python:
+            has_allowed_alternative = any(re.search(pat, combined_text) for pat in self.ALLOWED_LANG_PATTERNS)
+            if not has_allowed_alternative:
                 langs_str = ", ".join(matched_disallowed)
-                return True, f"Язык автоматизации: {langs_str} без альтернативы на Python"
+                return True, f"Язык автоматизации: {langs_str} без альтернативы на Python/JS/TS/Playwright"
 
         return False, ""
 
@@ -329,34 +386,7 @@ class JobScorer:
             if black_comp.lower() in company_lower:
                 return True, f"Компания '{job.company}' в черном списке ({black_comp})"
 
-        # 2. Проверка стоп-слов в названии
-        for stop_title in self.profile.blacklist.stop_words_in_title:
-            escaped = re.escape(stop_title.lower()).replace(r"\*", r"\w*")
-            pattern = rf"\b{escaped}\b"
-            if re.search(pattern, title_lower):
-                return True, f"Стоп-слово в названии: '{stop_title}'"
-
-        # 3. Проверка исключенных регионов в локации вакансии
-        reg_cat, _ = classify_region(job.location)
-        excluded_lower = [r.lower() for r in self.profile.excluded_regions]
-
-        # Если локация относится к России и Россия исключена профилем
-        if reg_cat == "russia" and any(r in excluded_lower for r in ("russia", "россия", "рф", "russian federation")):
-            return True, f"Исключенный регион: Россия / город РФ (локация: '{job.location}')"
-
-        for ex_region in self.profile.excluded_regions:
-            pattern = rf"\b{re.escape(ex_region.lower())}\b"
-            if re.search(pattern, loc_lower):
-                return True, f"Исключенный регион: '{ex_region}' (локация: '{job.location}')"
-
-        # 4. Проверка стоп-слов в описании
-        for stop_desc in self.profile.blacklist.stop_words_in_description:
-            escaped = re.escape(stop_desc.lower()).replace(r"\*", r"\w*")
-            pattern = rf"\b{escaped}\b"
-            if re.search(pattern, desc_lower):
-                return True, f"Стоп-фраза в описании: '{stop_desc}'"
-
-        # 5. Проверка обязательных ключевых слов в названии должности (Mandatory match)
+        # 2. Проверка обязательных ключевых слов в названии должности (Mandatory match)
         if self.profile.keywords.mandatory_any:
             has_mandatory = any(
                 re.search(rf"\b{re.escape(kw.lower())}\b", title_lower)
@@ -365,11 +395,72 @@ class JobScorer:
             if not has_mandatory:
                 return True, f"В названии нет обязательных ключевых слов ({', '.join(self.profile.keywords.mandatory_any)})"
 
+        # 3. Проверка стоп-слов в названии
+        for stop_title in self.profile.blacklist.stop_words_in_title:
+            escaped = re.escape(stop_title.lower()).replace(r"\*", r"\w*")
+            pattern = rf"\b{escaped}\b"
+            if re.search(pattern, title_lower):
+                return True, f"Стоп-слово в названии: '{stop_title}'"
+
+        # 4. Проверка исключенных регионов в локации, названии и описании
+        reg_cat, _ = classify_region(job.location)
+        excluded_lower = [r.lower() for r in self.profile.excluded_regions]
+
+        # Если локация относится к России и Россия исключена профилем
+        if reg_cat == "russia" and any(r in excluded_lower for r in ("russia", "россия", "рф", "russian federation")):
+            return True, f"Исключенный регион: Россия / город РФ (локация: '{job.location}')"
+
+        for ex_region in self.profile.excluded_regions:
+            ex_reg_lower = ex_region.lower()
+            pattern = rf"\b{re.escape(ex_reg_lower)}\b"
+            # 4.1 В локации или заголовке
+            if re.search(pattern, loc_lower) or re.search(pattern, title_lower):
+                return True, f"Исключенный регион: '{ex_region}' (локация/заголовок: '{job.location} | {job.title}')"
+            # 4.2 В описании в связке с локализацией (based, located, reside, citizens, remote in)
+            context_pattern = rf"\b(?:only|based|located|reside|authorized|living|legal|citizens?|residents?|remote\s+(?:in|within))\s+(?:in\s+)?{re.escape(ex_reg_lower)}\b"
+            if re.search(context_pattern, desc_lower):
+                return True, f"Исключенный регион по контексту описания: '{ex_region}'"
+
+        # 5. Проверка стоп-слов в описании
+        for stop_desc in self.profile.blacklist.stop_words_in_description:
+            escaped = re.escape(stop_desc.lower()).replace(r"\*", r"\w*")
+            pattern = rf"\b{escaped}\b"
+            if re.search(pattern, desc_lower):
+                return True, f"Стоп-фраза в описании: '{stop_desc}'"
+
         # 6. Проверка строгой фильтрации таймзон и ограничений по Америке (если включена)
         if self.profile.timezones.strict_filter:
             for tz_pat in self.AMERICA_TIMEZONE_PATTERNS:
                 if re.search(tz_pat, desc_lower) or re.search(tz_pat, title_lower):
                     return True, f"Неподходящий часовой пояс / ограничение локации (Америка/UTC-)"
+
+        # 6.1 Проверка офисного / гибридного формата при remote_only
+        if self.profile.work_format.remote_only:
+            for wf_pat in self.WORK_FORMAT_RESTRICTION_PATTERNS:
+                if re.search(wf_pat, desc_lower) or re.search(wf_pat, title_lower):
+                    return True, f"Не подходит формат работы (офис / гибрид / локальная привязка к стране)"
+
+            # Обязательное подтверждение удаленки: в названии, локации или тексте должно быть слово об удаленной работе
+            remote_confirm_patterns = [
+                r"\bremote\b", r"\bудален\w*", r"\bудалён\w*", r"\bдистанционн\w*",
+                r"\bwork\s+from\s+home\b", r"\bwfh\b", r"\banywhere\b", r"\bteletrabajo\b",
+                r"\bhome[\s-]office\b", r"\btélétravail\b", r"\bpraca\s+zdalna\b"
+            ]
+            full_content = f"{title_lower} {loc_lower} {desc_lower}"
+            has_remote_sign = any(re.search(pat, full_content) for pat in remote_confirm_patterns)
+            if not has_remote_sign and not job.is_remote:
+                return True, "Нет явного указания на удаленный формат (remote / удаленка / wfh)"
+
+        # 6.2 Проверка ссылок на исключенные регионы (US, Costa Rica, LATAM)
+        direct_url_lower = (job.direct_url or "").lower()
+        for url_pat in self.EXCLUDED_URL_PATTERNS:
+            if re.search(url_pat, direct_url_lower):
+                return True, f"Ссылка ведет на исключенный регион / агрегатор США ({url_pat})"
+
+        # 6.3 Проверка миграционных/непрофильных стеков (Java-миграции, Gonkey)
+        for mig_pat in self.DISALLOWED_MIGRATION_PATTERNS:
+            if re.search(mig_pat, desc_lower):
+                return True, f"Непрофильный переходный стек ({mig_pat})"
 
         # 7. Правило 5: Проверка грейда (Junior / Intern отсекаются)
         is_junior, junior_reason = self._check_grade_level(job)
@@ -409,10 +500,16 @@ class JobScorer:
         job.region_category = reg_cat
         job.region_label = reg_label
 
+        is_tracked_by_user = (
+            job.status in (JobStatus.APPLIED, JobStatus.INTERVIEW, JobStatus.OFFER, JobStatus.BOOKMARKED)
+            or bool(job.applied_url and job.applied_url.strip())
+        )
+
         is_blocked, reason = self.is_blacklisted(job)
-        if is_blocked:
+        if is_blocked and not is_tracked_by_user:
             job.match_score = 0
-            job.custom_notes = f"Отфильтровано: {reason}"
+            if not job.custom_notes:
+                job.custom_notes = f"Отфильтровано: {reason}"
             return job
 
         combined_text = f"{job.title}\n{job.description_full or ''}\n{' '.join(job.description_summary)}"

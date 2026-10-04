@@ -14,7 +14,7 @@ class JSearchFetcher(BaseJobFetcher):
     Коннектор к RapidAPI JSearch (агрегатор SEEK, JobStreet, LinkedIn, Indeed по Австралии, Азии и миру).
     Активируется при наличии RAPIDAPI_KEY в .env файле.
     """
-    BASE_URL = "https://jsearch.p.rapidapi.com/search"
+    BASE_URL = "https://jsearch.p.rapidapi.com/search-v2"
 
     def __init__(self):
         super().__init__(name="JSearch (RapidAPI)", is_free=False)
@@ -31,40 +31,50 @@ class JSearchFetcher(BaseJobFetcher):
 
         jobs: List[JobPosting] = []
         headers = {
-            "X-RapidAPI-Key": self.api_key,
-            "X-RapidAPI-Host": "jsearch.p.rapidapi.com",
+            "x-rapidapi-key": self.api_key,
+            "x-rapidapi-host": "jsearch.p.rapidapi.com",
+            "accept": "application/json",
         }
 
-        # Запросы по целевым странам (APAC, ANZ)
+        # Естественные широкие запросы под Google Jobs / LinkedIn / Indeed
         queries = [
-            "QA Automation Python remote Australia",
-            "QA Automation Python remote Singapore",
+            "QA Automation engineer in Europe",
+            "QA Automation in Singapore",
+            "Software Test Engineer in Europe",
+            "QA Automation jobs in Europe",
             "QA Engineer remote Asia",
+            "QA Automation in Australia",
         ]
 
-        try:
-            async with self.get_client() as client:
-                for query in queries:
+        async with self.get_client() as client:
+            for query in queries:
+                try:
                     params = {
                         "query": query,
-                        "page": "1",
-                        "num_pages": "1",
-                        "remote_jobs_only": "true" if search_profile.work_format.remote_only else "false",
+                        "num_pages": "2",  # 20 результатов на запрос вместо 10
                     }
-                    response = await client.get(self.BASE_URL, headers=headers, params=params)
+                    response = await client.get(self.BASE_URL, headers=headers, params=params, timeout=30.0)
                     if response.status_code != 200:
                         logger.warning(f"[{self.name}] Ошибка API ({query}) {response.status_code}: {response.text[:150]}")
                         continue
 
                     data = response.json()
-                    results = data.get("data", [])
+                    raw_data = data.get("data", [])
+                    # search-v2 возвращает dict со списком jobs: {"jobs": [...], "cursor": "..."}
+                    if isinstance(raw_data, dict):
+                        results = raw_data.get("jobs", [])
+                    elif isinstance(raw_data, list):
+                        results = raw_data
+                    else:
+                        results = []
+
                     for item in results:
                         job = self._parse_item(item)
                         if job:
                             jobs.append(job)
 
-        except Exception as e:
-            logger.error(f"[{self.name}] Исключение при запросе: {e}", exc_info=True)
+                except Exception as e:
+                    logger.warning(f"[{self.name}] Ошибка при запросе '{query}': {e}")
 
         logger.info(f"[{self.name}] Найдено вакансий: {len(jobs)}")
         return jobs

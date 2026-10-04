@@ -94,8 +94,6 @@ class HeadHunterFetcher(BaseJobFetcher):
             "per_page": 50,
             "page": 0,
         }
-        if search_profile.work_format.remote_only:
-            params["schedule"] = "remote"
 
         try:
             async with httpx.AsyncClient(headers=headers, timeout=self.timeout, follow_redirects=True) as client:
@@ -123,8 +121,6 @@ class HeadHunterFetcher(BaseJobFetcher):
             "items_on_page": 50,
             "page": 0,
         }
-        if search_profile.work_format.remote_only:
-            params["schedule"] = "remote"
 
         try:
             async with httpx.AsyncClient(headers=self.web_headers, timeout=self.timeout, follow_redirects=True) as client:

@@ -4,7 +4,8 @@
 > * Документация проекта и гайд: [README.md](file:///Users/vsu/job_search/README.md)
 > * Резюме кандидата: [config/user_resume.md](file:///Users/vsu/job_search/config/user_resume.md)
 > * Профиль поиска (SSOT): [config/search_profile.yaml](file:///Users/vsu/job_search/config/search_profile.yaml)
-> * Рабочий трекер вакансий: [job_tracker.md](file:///Users/vsu/job_search/job_tracker.md)
+> * Полный трекер вакансий (архив): [job_tracker.md](file:///Users/vsu/job_search/job_tracker.md)
+> * Активный трекер вакансий (без отказов/пропусков): [job_tracker_active.md](file:///Users/vsu/job_search/job_tracker_active.md)
 
 ---
 

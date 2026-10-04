@@ -115,9 +115,36 @@ def run_job_hunt(
     all_stored_jobs = db.get_all_jobs(order_by_score=True)
     stats = db.get_stats()
 
+    active_jobs = [j for j in all_stored_jobs if j.status not in (JobStatus.REJECTED, JobStatus.ARCHIVED)]
+    active_stats = {k: v for k, v in stats.items() if k not in ("rejected", "archived")}
+    active_stats["total"] = len(active_jobs)
+
     # 6. Генерация отчетов
-    tracker_path = reporter.generate_tracker_md(all_stored_jobs, stats)
-    digest_html_path = reporter.generate_daily_digest_html(all_stored_jobs, new_jobs, updated_jobs, len(scored_jobs), stats=stats)
+    tracker_path = reporter.generate_tracker_md(all_stored_jobs, stats, filename="job_tracker.md")
+    active_tracker_path = reporter.generate_tracker_md(
+        active_jobs,
+        active_stats,
+        filename="job_tracker_active.md",
+        title="QA / Automation Active Job Tracker (Актуальные)",
+        is_active_only=True,
+        backup_filename="job_tracker_active.md.bak",
+    )
+
+    active_new = [j for j in new_jobs if j.status not in (JobStatus.REJECTED, JobStatus.ARCHIVED)]
+    active_updated = [j for j in updated_jobs if j.status not in (JobStatus.REJECTED, JobStatus.ARCHIVED)]
+
+    digest_html_path = reporter.generate_daily_digest_html(
+        active_jobs,
+        active_new,
+        active_updated,
+        len(active_jobs),
+        stats=active_stats,
+    )
+    digest_md_path = reporter.generate_daily_digest_md(
+        active_jobs if not active_new else active_new,
+        active_updated,
+        len(active_jobs),
+    )
 
     # Вывод результатов в консоль
     table = Table(title="📊 Итоги обработки вакансий")
@@ -126,12 +153,14 @@ def run_job_hunt(
     table.add_row("Всего найдено за прогон", str(len(scored_jobs)))
     table.add_row("🔥 Новых добавлено", f"[green]{len(new_jobs)}[/green]")
     table.add_row("🔄 Обновленных", f"[yellow]{len(updated_jobs)}[/yellow]")
-    table.add_row("Всего в базе данных", str(stats.get("total", 0)))
+    table.add_row("Всего в полной базе", str(stats.get("total", 0)))
+    table.add_row("✨ Активных (без отказов/пропусков)", f"[bold green]{len(active_jobs)}[/bold green]")
     console.print(table)
 
     console.print(f"\n[bold green]✓ Готово![/bold green]")
-    console.print(f"📄 Трекер вакансий (в IDE): [cyan]{tracker_path}[/cyan]")
-    console.print(f"🌐 HTML-дайджест (в браузере): [cyan]{digest_html_path}[/cyan]")
+    console.print(f"📄 Полный трекер (все вакансии): [cyan]{tracker_path}[/cyan]")
+    console.print(f"🎯 Активный трекер (актуальные): [cyan]{active_tracker_path}[/cyan]")
+    console.print(f"🌐 HTML-дайджест (на основе активных): [cyan]{digest_html_path}[/cyan]")
 
 
 @app.command(name="digest")
@@ -139,7 +168,7 @@ def generate_digest_command(
     config_file: Optional[Path] = typer.Option(None, "--config", "-c", help="Путь к YAML-профилю поиска"),
     format: str = typer.Option("html", "--format", "-f", help="Формат: html, md или all"),
 ):
-    """Пересчитывает Match Score и регионы вакансий, перегенерирует HTML дайджест и трекер из базы данных."""
+    """Пересчитывает Match Score и регионы вакансий, перегенерирует HTML дайджест и оба трекера из базы данных."""
     profile = load_search_profile(config_file)
     db = JobDatabase(settings.db_path)
     scorer = JobScorer(profile)
@@ -160,16 +189,29 @@ def generate_digest_command(
     all_jobs = db.get_all_jobs(order_by_score=True)
     stats = db.get_stats()
 
+    active_jobs = [j for j in all_jobs if j.status not in (JobStatus.REJECTED, JobStatus.ARCHIVED)]
+    active_stats = {k: v for k, v in stats.items() if k not in ("rejected", "archived")}
+    active_stats["total"] = len(active_jobs)
+
     if format in ["md", "all"]:
-        md_p = reporter.generate_daily_digest_md(all_jobs, [], len(all_jobs))
+        md_p = reporter.generate_daily_digest_md(active_jobs, [], len(active_jobs))
         console.print(f"[green]✓ MD-дайджест сгенерирован:[/green] {md_p}")
 
     if format in ["html", "all"]:
-        html_p = reporter.generate_daily_digest_html(all_jobs, all_jobs, [], len(all_jobs), stats=stats)
-        console.print(f"[green]✓ HTML-дайджест сгенерирован:[/green] {html_p}")
+        html_p = reporter.generate_daily_digest_html(active_jobs, active_jobs, [], len(active_jobs), stats=active_stats)
+        console.print(f"[green]✓ HTML-дайджест сгенерирован (на основе активных):[/green] {html_p}")
 
-    tracker_p = reporter.generate_tracker_md(all_jobs, stats)
-    console.print(f"[green]✓ Трекер обновлен:[/green] {tracker_p}")
+    tracker_p = reporter.generate_tracker_md(all_jobs, stats, filename="job_tracker.md")
+    active_tracker_p = reporter.generate_tracker_md(
+        active_jobs,
+        active_stats,
+        filename="job_tracker_active.md",
+        title="QA / Automation Active Job Tracker (Актуальные)",
+        is_active_only=True,
+        backup_filename="job_tracker_active.md.bak",
+    )
+    console.print(f"[green]✓ Полный трекер обновлен:[/green] {tracker_p}")
+    console.print(f"[green]✓ Активный трекер обновлен:[/green] {active_tracker_p}")
 
 
 

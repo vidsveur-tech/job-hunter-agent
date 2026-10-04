@@ -18,34 +18,27 @@ class JobTrackerService:
         self.db = db
         self.project_root = project_root
         self.tracker_file = project_root / "job_tracker.md"
+        self.active_tracker_file = project_root / "job_tracker_active.md"
         self.backup_dir = project_root / "data" / "backup"
         self.backup_dir.mkdir(parents=True, exist_ok=True)
 
     def backup_tracker_file(self):
-        """Создает резервную копию job_tracker.md перед перезаписью."""
-        if not self.tracker_file.exists():
-            return
-
-        # 1. Основной .bak файл
-        bak_file = self.project_root / "job_tracker.md.bak"
-        shutil.copy2(self.tracker_file, bak_file)
-
-        # 2. Таймстемп бекап в data/backup/
+        """Создает резервную копию job_tracker.md и job_tracker_active.md перед перезаписью."""
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        ts_backup = self.backup_dir / f"job_tracker_{timestamp}.md"
-        shutil.copy2(self.tracker_file, ts_backup)
-        logger.info(f"Создан бекап трекера: {bak_file} и {ts_backup}")
+        for tf, bak_name in [(self.tracker_file, "job_tracker.md.bak"), (self.active_tracker_file, "job_tracker_active.md.bak")]:
+            if tf.exists():
+                bak_file = self.project_root / bak_name
+                shutil.copy2(tf, bak_file)
+                ts_backup = self.backup_dir / f"{tf.stem}_{timestamp}.md"
+                shutil.copy2(tf, ts_backup)
+                logger.info(f"Создан бекап трекера: {bak_file} и {ts_backup}")
 
-    def parse_existing_tracker(self) -> Dict[str, Tuple[JobStatus, str, str]]:
-        """
-        Парсит существующий job_tracker.md для сохранения пользовательских статусов, заметок и ссылки на отклик.
-        Возвращает словарь: {job_id: (status, notes, applied_url)}
-        """
-        if not self.tracker_file.exists():
+    def _parse_file(self, file_path: Path) -> Dict[str, Tuple[JobStatus, str, str]]:
+        if not file_path.exists():
             return {}
 
         result: Dict[str, Tuple[JobStatus, str, str]] = {}
-        content = self.tracker_file.read_text(encoding="utf-8")
+        content = file_path.read_text(encoding="utf-8")
 
         id_pattern = re.compile(r"(?:`id:([a-f0-9]{16})`|ID:\s*`([a-f0-9]{16})`)")
         status_pattern = re.compile(r"(\[[\s⭐📨📅🎉❌🚫]\])")
@@ -91,18 +84,35 @@ class JobTrackerService:
                 result[job_id] = (status, notes, applied_url)
 
             # Если это заголовок карточки или отдельная строка заметки
-            elif "Заметки:" in line_stripped:
-                notes = line_stripped.split("Заметки:", 1)[1].strip()
+            elif "Заметки:" in line_stripped or "Ваша заметка:" in line_stripped:
+                sep = "Ваша заметка:" if "Ваша заметка:" in line_stripped else "Заметки:"
+                notes = line_stripped.split(sep, 1)[1].strip()
                 status = JobStatus.infer_status(raw_symbol, notes, applied_url)
-                # Обновляем только если в результате еще нет или заметка не пустая
                 if job_id not in result or not result[job_id][1]:
                     result[job_id] = (status, notes, applied_url)
             elif job_id not in result:
-                # Если вакансии еще нет в результате, сохраняем статус
                 status = JobStatus.infer_status(raw_symbol, "", "")
                 result[job_id] = (status, "", "")
 
         return result
+
+    def parse_existing_tracker(self) -> Dict[str, Tuple[JobStatus, str, str]]:
+        """
+        Парсит существующий job_tracker.md и job_tracker_active.md для сохранения пользовательских статусов, заметок и ссылки на отклик.
+        Возвращает словарь: {job_id: (status, notes, applied_url)}
+        """
+        data = self._parse_file(self.tracker_file)
+        active_data = self._parse_file(self.active_tracker_file)
+        for jid, (st, notes, app_url) in active_data.items():
+            if jid not in data:
+                data[jid] = (st, notes, app_url)
+            else:
+                existing_st, existing_notes, existing_url = data[jid]
+                final_st = st if st != JobStatus.NEW else existing_st
+                final_notes = notes if notes else existing_notes
+                final_url = app_url if app_url else existing_url
+                data[jid] = (final_st, final_notes, final_url)
+        return data
 
     def sync_existing_tracker_to_db(self):
         """Синхронизирует ручные правки из job_tracker.md обратно в базу SQLite."""

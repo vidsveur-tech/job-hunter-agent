@@ -8,7 +8,7 @@ from src.services.scorer import JobScorer
 def sample_profile():
     return SearchProfile(
         keywords=KeywordsConfig(
-            mandatory_any=["QA", "AQA", "Тестировщик"],
+            mandatory_any=["QA", "AQA", "Тестировщик", "SDET", "Tester", "Test Engineer"],
             role_modifiers=["automation", "engineer", "lead", "автоматизатор"],
         ),
         work_format=WorkFormatConfig(remote_only=True),
@@ -558,20 +558,20 @@ def test_language_filter_disallowed_without_python(sample_profile):
     assert "Go" in reason
     assert scorer.score_job(job_go).match_score == 0
 
-    # 5. Вакансия только на JavaScript / JS
-    job_js = JobPosting(
-        external_id="lang-js",
+    # 5. Вакансия только на Kotlin
+    job_kotlin = JobPosting(
+        external_id="lang-kotlin",
         source="Test",
-        title="QA Automation Engineer (JavaScript / Cypress)",
-        company="JSTech",
-        direct_url="https://example.com/js",
-        description_full="Опыт автоматизации на JavaScript (JS), Playwright, Cypress.",
+        title="QA Automation Engineer (Kotlin)",
+        company="KotlinTech",
+        direct_url="https://example.com/kotlin",
+        description_full="Опыт автоматизации на Kotlin.",
     )
-    is_blocked, reason = scorer.is_blacklisted(job_js)
+    is_blocked, reason = scorer.is_blacklisted(job_kotlin)
     assert is_blocked is True
-    assert "JavaScript" in reason
-    assert "без альтернативы на Python" in reason
-    assert scorer.score_job(job_js).match_score == 0
+    assert "Kotlin" in reason
+    assert "без альтернативы на Python/JS/TS/Playwright" in reason
+    assert scorer.score_job(job_kotlin).match_score == 0
 
 
 def test_language_filter_allowed_with_python_choice(sample_profile):
