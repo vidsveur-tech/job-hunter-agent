@@ -198,6 +198,13 @@ search_profile:
       - "REST"
       - "GraphQL"
 
+  # Белый список целевых компаний (приоритетные работодатели)
+  whitelist:
+    companies:
+      - "Flipper Devices Inc"
+      - "Flipper Devices"
+      - "Flipper"
+
   # Черный список (исключения)
   blacklist:
     companies:
@@ -215,6 +222,13 @@ search_profile:
       - "Alfa Bank"
       - "Constructor Tech"
       - "Constructor"
+      - "Алабуга"
+      - "Алабуга. IT"
+      - "Alabuga"
+      - "QA Wolf"
+      - "Propeller Health"
+      - "Propeller"
+      - "Ciklum"
     stop_words_in_title:
       - "D365"
       - "Dynamics 365"
@@ -262,8 +276,38 @@ search_profile:
       - "Canada only"
       - "LATAM only"
       - "Russia only"
+      # Не разработка ПО (строительство, производство, хардвер, маркетинг, рекрутинг)
+      - "Piping"
+      - "Трубопровод*"
+      - "Строительств*"
+      - "Строительн*"
+      - "Стройк*"
+      - "Construction"
+      - "Civil Engineer*"
+      - "Welding"
+      - "Сварк*"
+      - "NDT"
+      - "HVAC"
+      - "ОВИК"
+      - "Вентиляц*"
+      - "Geodes*"
+      - "Геодез*"
+      - "Manufacturing"
+      - "Производств*"
+      - "Hardware"
+      - "Аппаратн*"
+      - "Recruiter"
+      - "Рекрутер*"
+      - "Marketer"
+      - "Маркетолог*"
+      - "Service Desk"
+      - "Smart TVs"
+      - "KNX"
     stop_words_in_description:
       - "работа в офисе"
+      - "контроль качества трубопроводов"
+      - "инженер в строительстве"
+      - "производственный цех"
       - "беттинг*"
       - "betting*"
       - "гемблинг*"

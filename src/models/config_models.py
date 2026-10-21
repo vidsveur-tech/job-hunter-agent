@@ -18,6 +18,10 @@ class SkillsConfig(BaseModel):
     secondary: List[str] = Field(default_factory=list)
 
 
+class WhitelistConfig(BaseModel):
+    companies: List[str] = Field(default_factory=list)
+
+
 class BlacklistConfig(BaseModel):
     companies: List[str] = Field(default_factory=list)
     stop_words_in_title: List[str] = Field(default_factory=list)
@@ -77,6 +81,7 @@ class SearchProfile(BaseModel):
     excluded_regions: List[str] = Field(default_factory=list)
     timezones: TimezonesConfig = Field(default_factory=TimezonesConfig)
     skills: SkillsConfig = Field(default_factory=SkillsConfig)
+    whitelist: WhitelistConfig = Field(default_factory=WhitelistConfig)
     blacklist: BlacklistConfig = Field(default_factory=BlacklistConfig)
     salary: SalaryConfig = Field(default_factory=SalaryConfig)
     languages_filter: LanguagesFilterConfig = Field(default_factory=LanguagesFilterConfig)

@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 class JobStatus(str, Enum):
     NEW = "new"              # [ ] Новая
     BOOKMARKED = "bookmarked"  # [⭐] В закладках
+    POSTPONED = "postponed"    # [⏳] Отложенные
     APPLIED = "applied"      # [📨] Отклик отправлен
     INTERVIEW = "interview"  # [📅] Собеседование
     OFFER = "offer"          # [🎉] Оффер
@@ -19,6 +20,7 @@ class JobStatus(str, Enum):
         icons = {
             JobStatus.NEW: "[ ]",
             JobStatus.BOOKMARKED: "[⭐]",
+            JobStatus.POSTPONED: "[⏳]",
             JobStatus.APPLIED: "[📨]",
             JobStatus.INTERVIEW: "[📅]",
             JobStatus.OFFER: "[🎉]",
@@ -32,6 +34,7 @@ class JobStatus(str, Enum):
         labels = {
             JobStatus.NEW: "Новая",
             JobStatus.BOOKMARKED: "В закладках",
+            JobStatus.POSTPONED: "Отложенные",
             JobStatus.APPLIED: "Отклик отправлен",
             JobStatus.INTERVIEW: "Собеседование",
             JobStatus.OFFER: "Оффер",
@@ -45,6 +48,8 @@ class JobStatus(str, Enum):
         clean = symbol.strip()
         if "⭐" in clean:
             return cls.BOOKMARKED
+        if "⏳" in clean or "отложен" in clean.lower():
+            return cls.POSTPONED
         if "📨" in clean or "отклик" in clean.lower():
             return cls.APPLIED
         if "📅" in clean or "собесед" in clean.lower():
@@ -66,7 +71,7 @@ class JobStatus(str, Enum):
         """
         clean_symbol = symbol.strip() if symbol else ""
         if clean_symbol and clean_symbol not in ["[ ]", "[]", "[🔥 NEW]", ""]:
-            for icon_char in ["⭐", "📨", "📅", "🎉", "❌", "🚫"]:
+            for icon_char in ["⭐", "⏳", "📨", "📅", "🎉", "❌", "🚫"]:
                 if icon_char in clean_symbol:
                     return cls.from_tracker_symbol(clean_symbol)
 
@@ -116,7 +121,14 @@ class JobStatus(str, Enum):
             if not is_applied_action:
                 return cls.ARCHIVED
 
-        # 6. Закладки
+        # 6. Отложенные (на потом, позже, отложить)
+        postponed_markers = [
+            "отлож", "отложено", "отложить", "на потом", "позже", "отложила", "snooze", "postpone"
+        ]
+        if any(w in notes_lower for w in postponed_markers):
+            return cls.POSTPONED
+
+        # 7. Закладки
         if any(w in notes_lower for w in ["закладк", "сохранил", "bookmark"]):
             return cls.BOOKMARKED
 

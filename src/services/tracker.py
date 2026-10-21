@@ -19,6 +19,7 @@ class JobTrackerService:
         self.project_root = project_root
         self.tracker_file = project_root / "job_tracker.md"
         self.active_tracker_file = project_root / "job_tracker_active.md"
+        self.archive_tracker_file = project_root / "data" / "job_tracker_archive.md"
         self.backup_dir = project_root / "data" / "backup"
         self.backup_dir.mkdir(parents=True, exist_ok=True)
 
@@ -33,6 +34,15 @@ class JobTrackerService:
                 shutil.copy2(tf, ts_backup)
                 logger.info(f"Создан бекап трекера: {bak_file} и {ts_backup}")
 
+        # Оставляем только последние 10 резервных копий
+        try:
+            backups = sorted(self.backup_dir.glob("*.md"), key=lambda f: f.stat().st_mtime)
+            if len(backups) > 10:
+                for old_bak in backups[:-10]:
+                    old_bak.unlink()
+        except Exception as e:
+            logger.debug(f"Ошибка при очистке старых бэкапов: {e}")
+
     def _parse_file(self, file_path: Path) -> Dict[str, Tuple[JobStatus, str, str]]:
         if not file_path.exists():
             return {}
@@ -41,7 +51,7 @@ class JobTrackerService:
         content = file_path.read_text(encoding="utf-8")
 
         id_pattern = re.compile(r"(?:`id:([a-f0-9]{16})`|ID:\s*`([a-f0-9]{16})`)")
-        status_pattern = re.compile(r"(\[[\s⭐📨📅🎉❌🚫]\])")
+        status_pattern = re.compile(r"(\[[\s⭐⏳📨📅🎉❌🚫]\])")
 
         for line in content.splitlines():
             line_stripped = line.strip()
@@ -98,20 +108,22 @@ class JobTrackerService:
 
     def parse_existing_tracker(self) -> Dict[str, Tuple[JobStatus, str, str]]:
         """
-        Парсит существующий job_tracker.md и job_tracker_active.md для сохранения пользовательских статусов, заметок и ссылки на отклик.
+        Парсит существующий job_tracker.md, job_tracker_active.md и архив для сохранения пользовательских статусов, заметок и ссылки на отклик.
         Возвращает словарь: {job_id: (status, notes, applied_url)}
         """
         data = self._parse_file(self.tracker_file)
-        active_data = self._parse_file(self.active_tracker_file)
-        for jid, (st, notes, app_url) in active_data.items():
-            if jid not in data:
-                data[jid] = (st, notes, app_url)
-            else:
-                existing_st, existing_notes, existing_url = data[jid]
-                final_st = st if st != JobStatus.NEW else existing_st
-                final_notes = notes if notes else existing_notes
-                final_url = app_url if app_url else existing_url
-                data[jid] = (final_st, final_notes, final_url)
+        # Также считываем данные из архива и старого active_tracker, если они есть
+        for secondary_file in [self.active_tracker_file, self.archive_tracker_file]:
+            sec_data = self._parse_file(secondary_file)
+            for jid, (st, notes, app_url) in sec_data.items():
+                if jid not in data:
+                    data[jid] = (st, notes, app_url)
+                else:
+                    existing_st, existing_notes, existing_url = data[jid]
+                    final_st = st if st != JobStatus.NEW else existing_st
+                    final_notes = notes if notes else existing_notes
+                    final_url = app_url if app_url else existing_url
+                    data[jid] = (final_st, final_notes, final_url)
         return data
 
     def sync_existing_tracker_to_db(self):

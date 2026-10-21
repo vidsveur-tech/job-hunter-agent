@@ -135,6 +135,24 @@ class JobDatabase:
             cursor.execute("SELECT * FROM jobs WHERE status = ? ORDER BY match_score DESC", (status.value,))
             return [self._row_to_job(r) for r in cursor.fetchall()]
 
+    def find_jobs_by_query(self, query: str) -> List[JobPosting]:
+        """
+        Ищет вакансии по точному ID или подстроке в названии компании/должности.
+        """
+        clean_q = query.strip()
+        with self._get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("SELECT * FROM jobs WHERE id = ?", (clean_q,))
+            rows = cursor.fetchall()
+            if rows:
+                return [self._row_to_job(r) for r in rows]
+
+            cursor.execute(
+                "SELECT * FROM jobs WHERE company LIKE ? OR title LIKE ? ORDER BY match_score DESC",
+                (f"%{clean_q}%", f"%{clean_q}%")
+            )
+            return [self._row_to_job(r) for r in cursor.fetchall()]
+
     def save_or_update_job(self, job: JobPosting) -> Tuple[JobPosting, bool, bool]:
         """
         Сохраняет вакансию в БД или обновляет существующую.
