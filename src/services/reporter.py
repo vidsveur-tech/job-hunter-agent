@@ -74,10 +74,8 @@ class JobReporter:
             generated_at=datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         )
 
-        out_path = self.output_dir / f"daily_digest_{today}.md"
+        out_path = self.output_dir / "digest.md"
         out_path.write_text(rendered, encoding="utf-8")
-        # Также сохраняем единую актуальную версию digest.md
-        (self.output_dir / "digest.md").write_text(rendered, encoding="utf-8")
         return out_path
 
     def generate_daily_digest_html(
@@ -103,8 +101,6 @@ class JobReporter:
             generated_at=datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         )
 
-        out_path = self.output_dir / f"daily_digest_{today}.html"
+        out_path = self.output_dir / "digest.html"
         out_path.write_text(rendered, encoding="utf-8")
-        # Также сохраняем единую актуальную версию digest.html
-        (self.output_dir / "digest.html").write_text(rendered, encoding="utf-8")
         return out_path

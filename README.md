@@ -169,7 +169,7 @@ job_search/
 │   ├── services/               # Бизнес-логика приложения
 │   │   ├── scorer.py           # Расчет Match Score, фильтрация стоп-слов и блэклистов
 │   │   ├── tracker.py          # Синхронизация трекера, бекапы, сохранение заметок
-│   │   ├── reporter.py         # Рендеринг daily_digest (MD/HTML) и job_tracker.md
+│   │   ├── reporter.py         # Рендеринг digest.html / digest.md и job_tracker.md
 │   │   └── cover_letter.py     # Генератор сопроводительных писем
 │   ├── storage/
 │   │   └── db.py               # SQLite репозиторий (CRUD, дедупликация, статистика)
