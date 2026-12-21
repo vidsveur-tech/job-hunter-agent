@@ -4,8 +4,8 @@
 > * Документация проекта и гайд: [README.md](file:///Users/vsu/job_search/README.md)
 > * Резюме кандидата: [config/user_resume.md](file:///Users/vsu/job_search/config/user_resume.md)
 > * Профиль поиска (SSOT): [config/search_profile.yaml](file:///Users/vsu/job_search/config/search_profile.yaml)
-> * Полный трекер вакансий (архив): [job_tracker.md](file:///Users/vsu/job_search/job_tracker.md)
-> * Активный трекер вакансий (без отказов/пропусков): [job_tracker_active.md](file:///Users/vsu/job_search/job_tracker_active.md)
+> * Активный трекер вакансий (без отказов/пропусков): [job_tracker.md](file:///Users/vsu/job_search/job_tracker.md)
+> * Архив вакансий (отказы и пропуски): [data/job_tracker_archive.md](file:///Users/vsu/job_search/data/job_tracker_archive.md)
 
 ---
 
@@ -21,10 +21,9 @@
 * **Языки:** Русский (RU) и Английский (EN).
 * **Целевые регионы:**
   * **Центральная Азия / СНГ:** Казахстан, Узбекистан и др. (HeadHunter API / `area=40`, EPAM Careers API, JetBrains Careers).
-  * **Австралия и Новая Зеландия (ANZ):** Adzuna (`au`, `nz`), JSearch/SEEK, Miro Careers.
-  * **Юго-Восточная и Восточная Азия (APAC):** Сингапур, Гонконг, Малайзия, Филиппины, Таиланд (JSearch / JobStreet / Jobsdb / Adzuna, EPAM, Miro).
-  * **Европа и Global Remote:** JetBrains, EPAM Systems, Miro, Arbeitnow, RemoteOK, Himalayas, Adzuna, JSearch (LinkedIn, Indeed, Glassdoor).
+  * **Прямые ATS работодателей:** Lever Postings API, Greenhouse Job Board API, Ashby Public Job Board API, Teamtailor ATS RSS (опрос по списку компаний из `ats` в `search_profile.yaml`; приватные контакты HR подмешиваются из `config/company_contacts.local.yaml`).
   * **Точечный поиск по компаниям (Targeted Search):** JetBrains (`jetbrains.com/careers`), EPAM Systems (`careers.epam.com`), Miro (`miro.com/careers/open-positions/`).
+  * **Remote-борды:** Jobicy (`jobicy.com`), Himalayas (`himalayas.app`), RemoteOK (`remoteok.com`), Arbeitnow (`arbeitnow.com`).
 
 ---
 

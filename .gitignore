@@ -6,6 +6,8 @@ config/user_resume*.txt
 config/resume*.md
 config/resume*.txt
 !config/user_resume.example.md
+config/company_contacts*.yaml
+!config/company_contacts.example.yaml
 *.resume.*
 *cv*.*
 *.pdf
@@ -30,6 +32,11 @@ daily_digest*.html
 # Generated Cover Letters & Drafts
 cover_letter*.md
 cover_letter*.txt
+cover_letter*.html
+[Cc]over_[Ll]etter*.md
+[Cc]over_[Ll]etter*.txt
+[Cc]over_[Ll]etter*.html
+[Cc]over_[Ll]etter*.pdf
 cover_letters/
 
 # Database & Runtime Data

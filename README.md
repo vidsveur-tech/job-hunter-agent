@@ -34,18 +34,20 @@
 
 | Источник | API Эндпоинт | Регионы | Тип доступа |
 | :--- | :--- | :--- | :--- |
-| **JetBrains** | `https://resources.jetbrains.com/storage/greenhouse/greenhouse-data.json` | Европа (Германия, Сербия, Польша, Армения, Кипр и др.), Remote | Открытый JSON Data Feed (бесплатно) |
+| **Lever ATS** | `https://api.lever.co/v0/postings/{company_slug}?mode=json` | Настраиваемый список целевых компаний | Публичный REST API (бесплатно, прямая ссылка) |
+| **Greenhouse ATS** | `https://boards-api.greenhouse.io/v1/boards/{board_token}/jobs?content=true` | Настраиваемый список целевых компаний | Публичный REST API (бесплатно, прямая ссылка) |
+| **Ashby ATS** | `https://api.ashbyhq.com/posting-api/job-board/{company_slug}` | Настраиваемый список целевых компаний | Публичный Job Board API (бесплатно, прямая ссылка) |
+| **Teamtailor ATS** | `https://{host}/jobs.rss` | Настраиваемый список целевых компаний | Публичный RSS-фид (бесплатно, прямая ссылка) |
+| **JetBrains** | `https://resources.jetbrains.com/storage/greenhouse/greenhouse-data.json` | Европа, Remote | Открытый JSON Data Feed (бесплатно) |
 | **EPAM Systems** | `https://careers.epam.com/api/jobs/v2/search/careers-i18n` | Казахстан, СНГ, Европа, Global Remote | Официальный Careers REST API (бесплатно) |
 | **Miro** | `https://miro.com/careers/open-positions/` | Европа, APAC, Global Remote | Парсер открытых позиций компании (бесплатно) |
-| **Arbeitnow** | `https://www.arbeitnow.com/api/job-board-api` | Европа, Global Remote | Открытый JSON API (бесплатно) |
-| **RemoteOK** | `https://remoteok.com/api` | Worldwide Remote (Engineering / QA) | Открытый JSON-фид (бесплатно) |
-| **Jobicy** | `https://jobicy.com/api/v2/remote-jobs` | Worldwide Remote | Открытый REST API (бесплатно) |
-| **Himalayas** | `https://himalayas.app/jobs/api` | Global Remote (US, EU, APAC) | Открытый JSON API (бесплатно) |
 | **HeadHunter** | `https://api.hh.ru/vacancies` | Казахстан (`area=40`), СНГ, Remote | REST API (`HH_ACCESS_TOKEN` в `.env`) |
-| **Adzuna** | `https://api.adzuna.com/v1/api/jobs/{country}/search` | Австралия (`au`), NZ (`nz`), Сингапур (`sg`), UK, US | Developer Tier (`ADZUNA_APP_ID/KEY`) |
-| **JSearch (RapidAPI)** | `https://jsearch.p.rapidapi.com/search` | Агрегатор **SEEK, JobStreet, LinkedIn, Indeed, Glassdoor** | RapidAPI Key (`RAPIDAPI_KEY`) |
+| **Jobicy** | `https://jobicy.com/api/v2/remote-jobs` | Global Remote | Публичный REST API (бесплатно) |
+| **Himalayas** | `https://himalayas.app/jobs/api` | Global Remote | Публичный REST API (бесплатно) |
+| **RemoteOK** | `https://remoteok.com/api` | Global Remote | Публичный JSON API (бесплатно) |
+| **Arbeitnow** | `https://www.arbeitnow.com/api/job-board-api` | Европа, Remote | Публичный REST API (бесплатно) |
 
-> 💡 **Автоопределение ключей:** Открытые источники и целевые компании (JetBrains, EPAM, Miro, Arbeitnow, RemoteOK, Jobicy, Himalayas) работают «из коробки» без необходимости настройки API-ключей. Adzuna и JSearch подключаются опционально при наличии ключей в `.env`.
+> 💡 **Приоритет прямых откликов:** Основной фокус — прямой сбор из ATS работодателей (Lever, Greenhouse, Ashby, Teamtailor) и карьерных порталов (EPAM, JetBrains, Miro), дополненный бесплатными remote-бордами (Jobicy, Himalayas, RemoteOK, Arbeitnow).
 
 ---
 
@@ -55,8 +57,8 @@
 2. **Work Format:** Автоматический отсев вакансий без удаленного формата (`remote_only: true`).
 3. **Черный список и стоп-слова:** Мгновенный отсев компаний из `blacklist.companies` и стоп-слов в названии (`1C`, `Intern`, `Без оплаты`, `Gambling` и др.).
 4. **Расчет Match Score (0–100%):**
-   * **Primary Skills (70% веса):** Совпадения по ключевому стеку (`Python`, `Playwright`, `Pytest`, `Selenium`, `API`, `Postman`, `GitLab CI/CD`, `SQL`).
-   * **Secondary Skills (30% веса):** Совпадения по инфраструктуре и инструментам (`Docker`, `Kubernetes`, `Allure`, `k6`, `Jira`).
+   * **Primary Skills (70% веса):** Совпадения по ключевому стеку из `skills.primary` (`Python`, `Playwright`, `API`).
+   * **Secondary Skills (30% веса):** Совпадения по доп. технологиям из `skills.secondary` (`Pytest`, `Selenium`, `Postman`, `SQL`, `Docker`, `Allure`, `Jira`, `CI/CD` и др.).
    * Карточка вакансии автоматически формирует списки `matched_skills` (совпавшие) и `missing_skills` (требования вакансии, которых нет в первичном стеке).
 
 ---
@@ -64,9 +66,9 @@
 ## 🛡️ Хранение данных, дедупликация и Zero Data Loss
 
 ### Дедупликация (Canonical Hash)
-Чтобы одна и та же вакансия с разных площадок не дублировалась, вычисляется детерминированный 16-значный SHA256-хэш:
+Чтобы одна и та же вакансия с разных площадок не дублировалась, вычисляется детерминированный 16-значный SHA256-хэш по нормализованной паре `(company, title)` (`external_id` подмешивается только если название или компания пустые):
 ```python
-ID = SHA256(f"{normalized(company)}::{normalized(title)}::{external_id}")[:16]
+ID = SHA256(f"{normalized(company)}::{normalized(title)}")[:16]
 ```
 
 ### Локальная база данных (`data/jobs.db`)
@@ -78,7 +80,7 @@ ID = SHA256(f"{normalized(company)}::{normalized(title)}::{external_id}")[:16]
 
 ### Политика защиты пользовательских данных (Zero Data Loss)
 1. **Сохранение заметок:** Вы можете вручную редактировать `job_tracker.md` в IDE: менять статусы, вписывать даты интервью, ссылки на звонки и комментарии. Перед каждым запуском сервис парсит существующий файл и гарантированно мерджит ваши правки в базу данных.
-2. **Автоматические бекапы:** Перед каждой перезаписью файла создается резервная копия `job_tracker.md.bak`, а также архивный снимок в `data/backups/`.
+2. **Автоматические бекапы:** Перед каждой перезаписью файла создается резервная копия в `data/backup/` с авто-ротацией (последние 10 копий).
 
 ---
 
@@ -120,17 +122,13 @@ ID = SHA256(f"{normalized(company)}::{normalized(title)}::{external_id}")[:16]
 ### 2. Резюме кандидата (`config/user_resume.md`)
 Текстовый профиль вашего опыта и навыков. Используется модулем `CoverLetterService` для персонализации сопроводительных писем под требования вакансий.
 
-### 3. Настройка API-ключей (`.env`)
-Для подключения агрегаторов APAC/ANZ создайте файл `.env` на основе `.env.example`:
+### 3. Локальные контакты рекрутеров (`config/company_contacts.local.yaml`)
+Приватный YAML-файл (в `.gitignore`, пример — `config/company_contacts.example.yaml`) с контактами HR/рекрутеров по `slug` или названию компании. Автоматически подмешивается в `custom_notes` при загрузке профиля.
+
+### 4. Настройка окружения (`.env`)
+При необходимости создайте файл `.env` на основе `.env.example`:
 
 ```ini
-# RapidAPI JSearch (SEEK, LinkedIn, Indeed, JobStreet)
-RAPIDAPI_KEY=your_rapidapi_key_here
-
-# Adzuna API (Австралия, Новая Зеландия, Сингапур)
-ADZUNA_APP_ID=your_adzuna_app_id
-ADZUNA_APP_KEY=your_adzuna_app_key
-
 # HeadHunter API Token (опционально)
 HH_ACCESS_TOKEN=your_hh_token
 ```
@@ -142,23 +140,29 @@ HH_ACCESS_TOKEN=your_hh_token
 ```
 job_search/
 ├── config/
-│   ├── search_profile.yaml     # SSOT: ключевые слова, стек, регионы, черный список
+│   ├── search_profile.yaml     # SSOT: ключевые слова, стек, регионы, ATS компании, блэклист
+│   ├── company_contacts.local.yaml # Локальные контакты HR/рекрутеров (в .gitignore)
 │   └── user_resume.md          # Резюме кандидата для персонализации Cover Letter
 ├── data/
 │   ├── jobs.db                 # Локальная SQLite база данных
-│   └── backups/                # Автоматические резервные копии job_tracker.md
+│   └── backup/                 # Автоматические резервные копии job_tracker.md
 ├── src/
 │   ├── cli.py                  # Главная точка входа Typer CLI + Rich интерфейс
 │   ├── config.py               # Загрузка и валидация YAML/ENV настроек
 │   ├── fetchers/               # Модульные коннекторы к API вакансий
-│   │   ├── base.py             # Базовый абстрактный класс BaseFetcher
-│   │   ├── hh.py               # HeadHunter API (area=40 KZ, СНГ)
-│   │   ├── arbeitnow.py        # Arbeitnow API (EU / Remote)
-│   │   ├── remoteok.py         # RemoteOK API (Global Remote)
-│   │   ├── himalayas.py        # Himalayas API (Worldwide Remote)
-│   │   ├── jobicy.py           # Jobicy API (Worldwide Remote)
-│   │   ├── adzuna.py           # Adzuna API (AU, NZ, SG, US, UK)
-│   │   └── jsearch.py          # JSearch RapidAPI (SEEK, LinkedIn, Indeed, JobStreet)
+│   │   ├── base.py             # Базовый абстрактный класс BaseJobFetcher
+│   │   ├── lever.py            # Lever Postings API (прямой опрос по company slug)
+│   │   ├── greenhouse.py       # Greenhouse Job Board API (опрос по board token)
+│   │   ├── ashby.py            # Ashby Public Job Board API (опрос по company slug)
+│   │   ├── teamtailor.py       # Teamtailor ATS RSS-фид (/jobs.rss)
+│   │   ├── epam.py             # EPAM Systems Careers REST API
+│   │   ├── jetbrains.py        # JetBrains Careers Data Feed
+│   │   ├── miro.py             # Miro Careers парсер
+│   │   ├── jobicy.py           # Jobicy remote jobs API
+│   │   ├── himalayas.py        # Himalayas remote jobs API
+│   │   ├── remoteok.py         # RemoteOK JSON API
+│   │   ├── arbeitnow.py        # Arbeitnow job board API
+│   │   └── hh.py               # HeadHunter API (area=40 KZ, СНГ)
 │   ├── models/                 # Pydantic-модели данных
 │   │   ├── job.py              # JobPosting, SalaryInfo, JobStatus, canonical_hash
 │   │   └── config_models.py    # SearchProfileConfig, SkillsConfig, BlacklistConfig
@@ -170,8 +174,9 @@ job_search/
 │   ├── storage/
 │   │   └── db.py               # SQLite репозиторий (CRUD, дедупликация, статистика)
 │   └── templates/              # Jinja2 шаблоны
-│       ├── digest_template.html# Автономный HTML-дайджест
-│       └── tracker_template.md # Шаблон Markdown-трекера
+│       ├── digest.html.j2      # Автономный HTML-дайджест
+│       ├── digest.md.j2        # Markdown-дайджест
+│       └── tracker.md.j2       # Шаблон Markdown-трекера
 ├── tests/                      # Модульные и интеграционные тесты (pytest)
 ├── main.py                     # Точка входа для запуска CLI
 ├── job_tracker.md              # Интерактивный трекер вакансий в IDE

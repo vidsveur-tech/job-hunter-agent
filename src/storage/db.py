@@ -48,7 +48,8 @@ class JobDatabase:
                     custom_notes TEXT DEFAULT '',
                     applied_url TEXT DEFAULT '',
                     region_category TEXT DEFAULT 'global',
-                    region_label TEXT DEFAULT '🌐 Global Remote'
+                    region_label TEXT DEFAULT '🌐 Global Remote',
+                    domain TEXT DEFAULT ''
                 )
             """)
             cursor.execute("CREATE INDEX IF NOT EXISTS idx_jobs_source ON jobs(source)")
@@ -71,6 +72,11 @@ class JobDatabase:
             except sqlite3.OperationalError:
                 pass
 
+            try:
+                cursor.execute("ALTER TABLE jobs ADD COLUMN domain TEXT DEFAULT ''")
+            except sqlite3.OperationalError:
+                pass
+
             conn.commit()
 
     def _row_to_job(self, row: sqlite3.Row) -> JobPosting:
@@ -81,6 +87,7 @@ class JobDatabase:
         reg_cat = row["region_category"] if "region_category" in keys and row["region_category"] else default_cat
         reg_label = row["region_label"] if "region_label" in keys and row["region_label"] else default_label
         applied_url = row["applied_url"] if "applied_url" in keys and row["applied_url"] else ""
+        domain_val = row["domain"] if "domain" in keys and row["domain"] else None
 
         return JobPosting(
             id=row["id"],
@@ -110,6 +117,7 @@ class JobDatabase:
             applied_url=applied_url,
             region_category=reg_cat,
             region_label=reg_label,
+            domain=domain_val,
         )
 
     def get_job(self, job_id: str) -> Optional[JobPosting]:
@@ -173,8 +181,8 @@ class JobDatabase:
                         direct_url, salary_raw, salary_from, salary_to, salary_currency,
                         match_score, matched_skills, missing_skills, description_summary,
                         description_full, published_at, updated_at, first_seen_at,
-                        status, custom_notes, applied_url, region_category, region_label
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        status, custom_notes, applied_url, region_category, region_label, domain
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """, (
                     job.id, job.external_id, job.source, job.title, job.company, job.location,
                     1 if job.is_remote else 0, job.direct_url, job.salary.raw,
@@ -183,7 +191,8 @@ class JobDatabase:
                     json.dumps(job.missing_skills, ensure_ascii=False),
                     json.dumps(job.description_summary, ensure_ascii=False),
                     job.description_full, job.published_at, job.updated_at, job.first_seen_at,
-                    job.status.value, job.custom_notes, job.applied_url, job.region_category, job.region_label
+                    job.status.value, job.custom_notes, job.applied_url, job.region_category, job.region_label,
+                    job.domain or ""
                 ))
                 conn.commit()
             return job, True, False
@@ -193,6 +202,7 @@ class JobDatabase:
             job.custom_notes = existing.custom_notes or job.custom_notes
             job.applied_url = existing.applied_url or job.applied_url
             job.first_seen_at = existing.first_seen_at
+            job.domain = job.domain or existing.domain
 
             # Проверяем, обновилась ли вакансия
             is_updated = False
@@ -210,7 +220,7 @@ class JobDatabase:
                         salary_raw = ?, salary_from = ?, salary_to = ?, salary_currency = ?,
                         match_score = ?, matched_skills = ?, missing_skills = ?,
                         description_summary = ?, description_full = ?,
-                        published_at = ?, updated_at = ?, region_category = ?, region_label = ?
+                        published_at = ?, updated_at = ?, region_category = ?, region_label = ?, domain = ?
                     WHERE id = ?
                 """, (
                     job.title, job.company, job.location, 1 if job.is_remote else 0, job.direct_url,
@@ -219,7 +229,7 @@ class JobDatabase:
                     json.dumps(job.missing_skills, ensure_ascii=False),
                     json.dumps(job.description_summary, ensure_ascii=False),
                     job.description_full, job.published_at, job.updated_at,
-                    job.region_category, job.region_label, job.id
+                    job.region_category, job.region_label, job.domain or "", job.id
                 ))
                 conn.commit()
             return job, False, is_updated

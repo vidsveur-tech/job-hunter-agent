@@ -1,13 +1,12 @@
 import pytest
 from src.fetchers.hh import HeadHunterFetcher
-from src.fetchers.arbeitnow import ArbeitnowFetcher
-from src.fetchers.remoteok import RemoteOKFetcher
-from src.fetchers.jobicy import JobicyFetcher
-from src.fetchers.adzuna import AdzunaFetcher
-from src.fetchers.jsearch import JSearchFetcher
 from src.fetchers.epam import EPAMFetcher
 from src.fetchers.miro import MiroFetcher
 from src.fetchers.jetbrains import JetBrainsFetcher
+from src.fetchers.lever import LeverFetcher
+from src.fetchers.greenhouse import GreenhouseFetcher
+from src.fetchers.ashby import AshbyFetcher
+from src.fetchers.teamtailor import TeamtailorFetcher
 from src.models.config_models import SearchProfile
 
 
@@ -15,15 +14,6 @@ def test_fetcher_configurations():
     hh = HeadHunterFetcher()
     assert hh.is_configured is True
     assert hh.is_free is True
-
-    arbeitnow = ArbeitnowFetcher()
-    assert arbeitnow.is_configured is True
-
-    remoteok = RemoteOKFetcher()
-    assert remoteok.is_configured is True
-
-    jobicy = JobicyFetcher()
-    assert jobicy.is_configured is True
 
     epam = EPAMFetcher()
     assert epam.is_configured is True
@@ -37,13 +27,21 @@ def test_fetcher_configurations():
     assert jetbrains.is_configured is True
     assert jetbrains.is_free is True
 
-    adzuna = AdzunaFetcher()
-    # Без ключей в .env должен быть False
-    assert isinstance(adzuna.is_configured, bool)
+    lever = LeverFetcher()
+    assert lever.is_configured is True
+    assert lever.is_free is True
 
-    jsearch = JSearchFetcher()
-    # Без ключей в .env должен быть False
-    assert isinstance(jsearch.is_configured, bool)
+    greenhouse = GreenhouseFetcher()
+    assert greenhouse.is_configured is True
+    assert greenhouse.is_free is True
+
+    ashby = AshbyFetcher()
+    assert ashby.is_configured is True
+    assert ashby.is_free is True
+
+    teamtailor = TeamtailorFetcher()
+    assert teamtailor.is_configured is True
+    assert teamtailor.is_free is True
 
 
 def test_hh_parser():
@@ -132,3 +130,153 @@ def test_jetbrains_parser():
     assert "IntelliJ IDEA" in job.description_full
 
 
+def test_lever_parser():
+    fetcher = LeverFetcher()
+    profile = SearchProfile()
+    raw_item = {
+        "id": "lever-12345",
+        "text": "Senior QA Automation Engineer",
+        "hostedUrl": "https://jobs.lever.co/examplecorp/lever-12345",
+        "applyUrl": "https://jobs.lever.co/examplecorp/lever-12345/apply",
+        "categories": {
+            "location": "Remote",
+            "department": "Engineering",
+            "team": "Quality Assurance",
+        },
+        "workplaceType": "remote",
+        "descriptionPlain": "We are seeking a Senior QA Automation Engineer with Python & Playwright experience.",
+        "createdAt": 1700000000000,
+    }
+
+    job = fetcher._parse_item(raw_item, "examplecorp", profile)
+    assert job is not None
+    assert job.external_id == "lever-12345"
+    assert job.title == "Senior QA Automation Engineer"
+    assert job.company == "Examplecorp"
+    assert job.direct_url == "https://jobs.lever.co/examplecorp/lever-12345/apply"
+    assert job.is_remote is True
+    assert "Playwright" in job.description_full
+
+
+def test_greenhouse_parser():
+    fetcher = GreenhouseFetcher()
+    profile = SearchProfile()
+    raw_item = {
+        "id": 998877,
+        "title": "Lead QA Engineer",
+        "absolute_url": "https://boards.greenhouse.io/bybit/jobs/998877",
+        "location": {"name": "Remote, EMEA"},
+        "content": "<p>Looking for a Lead QA Engineer with Python and API testing skills.</p>",
+        "updated_at": "2026-10-20T12:00:00Z",
+    }
+
+    note = "Прямой контакт HR: Daniella Kim"
+    job = fetcher._parse_item(raw_item, "bybit", profile, notes=note)
+    assert job is not None
+    assert job.external_id == "998877"
+    assert job.title == "Lead QA Engineer"
+    assert job.company == "Bybit"
+    assert job.domain == "crypto"
+    assert job.direct_url == "https://boards.greenhouse.io/bybit/jobs/998877"
+    assert job.is_remote is True
+    assert "API testing skills" in job.description_full
+    assert job.custom_notes == note
+
+
+def test_ashby_parser():
+    fetcher = AshbyFetcher()
+    profile = SearchProfile()
+    raw_item = {
+        "id": "ashby-abc-123",
+        "title": "Software Test Engineer (Automation)",
+        "jobUrl": "https://jobs.ashbyhq.com/polymarket/ashby-abc-123",
+        "location": "Global Remote",
+        "isRemote": True,
+        "isListed": True,
+        "compensation": {
+            "compensationTierSummary": "$150K – $200K",
+            "summaryComponents": [
+                {
+                    "compensationType": "Salary",
+                    "interval": "1 YEAR",
+                    "currencyCode": "USD",
+                    "minValue": 150000,
+                    "maxValue": 200000,
+                }
+            ],
+        },
+        "descriptionPlain": "Join our test automation team building modern web apps.",
+        "publishedAt": "2026-10-18T08:00:00Z",
+    }
+
+    job = fetcher._parse_item(raw_item, "polymarket", profile)
+    assert job is not None
+    assert job.external_id == "ashby-abc-123"
+    assert job.title == "Software Test Engineer (Automation)"
+    assert job.company == "Polymarket"
+    assert job.domain == "crypto"
+    assert job.direct_url == "https://jobs.ashbyhq.com/polymarket/ashby-abc-123"
+    assert job.is_remote is True
+    assert job.salary.from_amount == 150000
+    assert job.salary.to_amount == 200000
+    assert job.salary.currency == "USD"
+    assert "automation team" in job.description_full
+
+    # Проверка фильтрации скрытых вакансий (isListed == False)
+    unlisted_item = dict(raw_item, isListed=False)
+    assert fetcher._parse_item(unlisted_item, "polymarket", profile) is None
+
+
+def test_teamtailor_parser():
+    fetcher = TeamtailorFetcher()
+    profile = SearchProfile()
+    sample_rss = """<?xml version="1.0" encoding="UTF-8"?>
+    <rss version="2.0" xmlns:tt="https://teamtailor.com/locations">
+      <channel>
+        <title>Mira</title>
+        <item>
+          <title>Senior QA Automation Engineer</title>
+          <description><![CDATA[<p>We need Python and Playwright automation expertise.</p>]]></description>
+          <pubDate>Thu, 17 Dec 2026 21:46:52 +0100</pubDate>
+          <link>https://miracare.na.teamtailor.com/jobs/12345-senior-qa-automation-engineer</link>
+          <remoteStatus>fully</remoteStatus>
+          <guid>tt-guid-123</guid>
+          <tt:locations>
+            <tt:location>
+              <tt:city>Warsaw</tt:city>
+              <tt:country>Poland</tt:country>
+            </tt:location>
+          </tt:locations>
+          <tt:department>Engineering</tt:department>
+        </item>
+        <item>
+          <title>Marketing Manager</title>
+          <description><![CDATA[<p>Non-QA role.</p>]]></description>
+          <link>https://miracare.na.teamtailor.com/jobs/99999-marketing</link>
+          <remoteStatus>fully</remoteStatus>
+          <guid>tt-guid-999</guid>
+        </item>
+      </channel>
+    </rss>
+    """
+
+    note = "Прямой контакт рекрутера: Mariia Sergeeva"
+    jobs = fetcher.parse_rss(
+        sample_rss,
+        "miracare.na.teamtailor.com",
+        profile,
+        company_override="Mira",
+        notes=note,
+    )
+    assert len(jobs) == 1
+    job = jobs[0]
+    assert job.external_id == "tt-guid-123"
+    assert job.title == "Senior QA Automation Engineer"
+    assert job.company == "Mira"
+    assert job.is_remote is True
+    assert "Warsaw, Poland" in job.location
+    assert job.direct_url == "https://miracare.na.teamtailor.com/jobs/12345-senior-qa-automation-engineer"
+    assert "Playwright" in job.description_full
+    assert "Engineering" in job.description_full
+    assert job.custom_notes == note
+    assert fetcher._build_rss_url("https://miracare.na.teamtailor.com/jobs") == "https://miracare.na.teamtailor.com/jobs.rss"

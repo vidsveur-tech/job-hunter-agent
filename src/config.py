@@ -1,11 +1,11 @@
 import os
 from pathlib import Path
-from typing import Optional
+from typing import Dict, Optional
 import yaml
 from dotenv import load_dotenv
 from pydantic import BaseModel, Field
 
-from src.models.config_models import SearchProfile, SearchProfileConfig
+from src.models.config_models import ATSBoardConfig, SearchProfile, SearchProfileConfig
 
 # Загрузка переменных окружения из .env
 load_dotenv()
@@ -17,23 +17,59 @@ class AppSettings(BaseModel):
     # Пути
     project_root: Path = PROJECT_ROOT
     config_path: Path = PROJECT_ROOT / "config" / "search_profile.yaml"
+    contacts_path: Path = PROJECT_ROOT / "config" / "company_contacts.local.yaml"
     resume_path: Path = PROJECT_ROOT / "config" / "user_resume.md"
     db_path: Path = PROJECT_ROOT / "data" / "jobs.db"
     templates_dir: Path = PROJECT_ROOT / "src" / "templates"
     
-    # API ключи (опциональные)
-    rapidapi_key: Optional[str] = Field(default_factory=lambda: os.getenv("RAPIDAPI_KEY"))
-    adzuna_app_id: Optional[str] = Field(default_factory=lambda: os.getenv("ADZUNA_APP_ID"))
-    adzuna_app_key: Optional[str] = Field(default_factory=lambda: os.getenv("ADZUNA_APP_KEY"))
-    jooble_api_key: Optional[str] = Field(default_factory=lambda: os.getenv("JOOBLE_API_KEY"))
-
     # Настройки HTTP-клиента
     http_timeout: float = 20.0
     user_agent: str = "JobHunterAgent/1.0 (QA Automation Job Searcher; mailto:contact@example.com)"
 
 
-def load_search_profile(config_file: Optional[Path] = None) -> SearchProfile:
-    """Загружает и валидирует поисковый профиль из YAML файла."""
+def load_company_contacts(contacts_file: Optional[Path] = None) -> Dict[str, str]:
+    """Загружает приватные заметки/контакты рекрутеров из локального YAML (в .gitignore)."""
+    path = contacts_file or (PROJECT_ROOT / "config" / "company_contacts.local.yaml")
+    if not path.exists():
+        return {}
+
+    with open(path, "r", encoding="utf-8") as f:
+        data = yaml.safe_load(f) or {}
+
+    raw_contacts = data.get("contacts", {}) if isinstance(data, dict) else {}
+    return {
+        str(k).strip().lower(): str(v).strip()
+        for k, v in raw_contacts.items()
+        if k and v
+    }
+
+
+def _apply_company_contacts(profile: SearchProfile, contacts: Dict[str, str]) -> None:
+    if not contacts:
+        return
+    for attr in ("lever", "greenhouse", "ashby", "teamtailor"):
+        boards = getattr(profile.ats, attr, [])
+        updated = []
+        for entry in boards:
+            if isinstance(entry, str):
+                board = ATSBoardConfig(slug=entry)
+            else:
+                board = entry
+            if not board.notes:
+                note = contacts.get(board.slug.lower()) or (
+                    contacts.get(board.name.lower()) if board.name else None
+                )
+                if note:
+                    board.notes = note
+            updated.append(board)
+        setattr(profile.ats, attr, updated)
+
+
+def load_search_profile(
+    config_file: Optional[Path] = None,
+    contacts_file: Optional[Path] = None,
+) -> SearchProfile:
+    """Загружает и валидирует поисковый профиль из YAML файла, подмешивая локальные контакты."""
     path = config_file or (PROJECT_ROOT / "config" / "search_profile.yaml")
     if not path.exists():
         raise FileNotFoundError(f"Конфигурационный файл не найден: {path}")
@@ -44,8 +80,9 @@ def load_search_profile(config_file: Optional[Path] = None) -> SearchProfile:
     if not data or "search_profile" not in data:
         raise ValueError(f"Некорректная структура YAML файла {path}. Ожидается корневой ключ 'search_profile'.")
 
-    profile_config = SearchProfileConfig(**data)
-    return profile_config.search_profile
+    profile = SearchProfileConfig(**data).search_profile
+    _apply_company_contacts(profile, load_company_contacts(contacts_file))
+    return profile
 
 
 def load_user_resume(resume_file: Optional[Path] = None) -> str:

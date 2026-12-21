@@ -54,14 +54,15 @@ class ArbeitnowFetcher(BaseJobFetcher):
             if not any(re.search(rf"\b{re.escape(kw.lower())}\b", title_lower) for kw in keywords):
                 return None
 
-            is_remote = bool(item.get("remote", True))
+            is_remote = bool(item.get("remote", False))
             if search_profile.work_format.remote_only and not is_remote:
                 return None
 
             slug = item.get("slug") or item.get("id") or title
             company = item.get("company_name", "Не указана")
             direct_url = item.get("url", f"https://www.arbeitnow.com/view/{slug}")
-            location = item.get("location", "Europe / Remote")
+            raw_loc = item.get("location") or ""
+            location = f"{raw_loc} (Remote)" if (is_remote and raw_loc and "remote" not in raw_loc.lower()) else (raw_loc or ("Europe / Remote" if is_remote else "Не указана"))
 
             raw_desc = item.get("description", "")
             cleaned_desc = clean_html(raw_desc)

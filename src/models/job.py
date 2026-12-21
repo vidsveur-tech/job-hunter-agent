@@ -199,6 +199,7 @@ class JobPosting(BaseModel):
     status_flag: str = "[🔥 NEW]"
     custom_notes: Optional[str] = ""
     applied_url: Optional[str] = ""
+    domain: Optional[str] = None
 
     def __init__(self, **data):
         super().__init__(**data)

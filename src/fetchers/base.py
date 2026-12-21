@@ -1,4 +1,5 @@
 import abc
+import html
 import logging
 from typing import List, Optional
 import httpx
@@ -15,8 +16,9 @@ def clean_html(raw_html: Optional[str]) -> str:
     """Очищает HTML-теги, спецсимволы и форматирует чистый читаемый текст."""
     if not raw_html:
         return ""
-    soup = BeautifulSoup(raw_html, "html.parser")
-    text = soup.get_text(separator=" ", strip=True)
+    unescaped = html.unescape(raw_html)
+    soup = BeautifulSoup(unescaped, "html.parser")
+    text = soup.get_text(separator="\n", strip=True)
     # Заменяем множественные пробелы и переносы
     lines = [line.strip() for line in text.splitlines() if line.strip()]
     return "\n".join(lines)

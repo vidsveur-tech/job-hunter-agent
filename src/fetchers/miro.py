@@ -59,8 +59,14 @@ class MiroFetcher(BaseJobFetcher):
                         title = title_el.get_text(strip=True) if title_el else a_tag.get_text(separator=" ", strip=True)
 
                         dept_el = a_tag.find(["p", "span", "div"], class_=re.compile(r"location|dept|department", re.I)) or a_tag.find("p")
-                        department = dept_el.get_text(strip=True) if dept_el else "Engineering & Tech"
+                        card_meta = dept_el.get_text(" ", strip=True) if dept_el else ""
+                        full_card_text = a_tag.get_text(" ", strip=True)
 
+                        is_remote = bool(re.search(r"\b(?:remote|anywhere|distributed|work from home)\b", full_card_text, re.I))
+                        if search_profile.work_format.remote_only and not is_remote:
+                            continue
+
+                        location_str = card_meta if card_meta else ("Europe / Remote" if is_remote else "Amsterdam")
                         direct_url = f"{self.BASE_URL}{href}" if href.startswith("/") else href
 
                         job = JobPosting(
@@ -68,16 +74,16 @@ class MiroFetcher(BaseJobFetcher):
                             source="Miro",
                             title=title,
                             company="Miro",
-                            location="Amsterdam / Europe / Remote",
-                            is_remote=True,
+                            location=location_str,
+                            is_remote=is_remote,
                             direct_url=direct_url,
                             salary=SalaryInfo(raw="По договоренности (Miro)"),
                             description_summary=[
-                                f"Департамент: {department}",
+                                f"Локация / Департамент: {location_str}",
                                 "Открытая позиция в компании Miro.",
                                 "Подробности и подача резюме доступны по прямой ссылке.",
                             ],
-                            description_full=f"Позиция: {title}\nКомпания: Miro\nДепартамент: {department}\nПодробности и отклик: {direct_url}",
+                            description_full=f"Позиция: {title}\nКомпания: Miro\nДетали: {location_str}\nПодробности и отклик: {direct_url}",
                         )
                         jobs.append(job)
 

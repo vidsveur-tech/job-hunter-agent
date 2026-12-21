@@ -698,6 +698,7 @@
                 {% if region_counts.australia %}<button class="tab-btn" data-filter="australia">🇦🇺 Австралия ({{ region_counts.australia }})</button>{% endif %}
                 <button class="tab-btn" data-filter="global">🌐 Global ({{ region_counts.global }})</button>
                 <button class="tab-btn" data-filter="high-match">🎯 Топ 70%+</button>
+                <button class="tab-btn" data-filter="ats" style="border-color: rgba(52, 211, 153, 0.4); color: #34d399;">⚡ Новые ATS компании</button>
             </div>
         </div>
 
@@ -724,6 +725,11 @@
                                 {{ job.status.icon }} {{ job.status.label_ru }}
                             </span>
                             <span class="source-badge">{{ job.source }}</span>
+                            {% if 'lever' in job.source.lower() or 'greenhouse' in job.source.lower() or 'ashby' in job.source.lower() %}
+                            <span class="ats-badge" style="background: linear-gradient(135deg, rgba(16, 185, 129, 0.25), rgba(6, 182, 212, 0.25)); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.5); padding: 0.15rem 0.55rem; border-radius: 9999px; font-weight: 700; font-size: 0.72rem; display: inline-flex; align-items: center; gap: 0.25rem;">
+                                ⚡ Новая ATS
+                            </span>
+                            {% endif %}
                             <span class="region-badge">{{ job.region_label }}</span>
                             {% if job.first_seen_at or job.published_at %}
                             <span class="date-badge">📅 {{ (job.published_at or job.first_seen_at)[:10] }}</span>
@@ -877,6 +883,9 @@
                     matchesTab = region === 'australia';
                 } else if (currentFilter === 'global') {
                     matchesTab = region === 'global' || region === 'other';
+                } else if (currentFilter === 'ats') {
+                    const src = (card.getAttribute('data-source') || '').toLowerCase();
+                    matchesTab = src.includes('lever') || src.includes('greenhouse') || src.includes('ashby');
                 }
 
                 if (matchesSearch && matchesTab) {

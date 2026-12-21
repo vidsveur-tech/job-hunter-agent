@@ -94,6 +94,8 @@ class HeadHunterFetcher(BaseJobFetcher):
             "per_page": 50,
             "page": 0,
         }
+        if search_profile.work_format.remote_only:
+            params["schedule"] = "remote"
 
         try:
             async with httpx.AsyncClient(headers=headers, timeout=self.timeout, follow_redirects=True) as client:
@@ -121,6 +123,8 @@ class HeadHunterFetcher(BaseJobFetcher):
             "items_on_page": 50,
             "page": 0,
         }
+        if search_profile.work_format.remote_only:
+            params["schedule"] = "remote"
 
         try:
             async with httpx.AsyncClient(headers=self.web_headers, timeout=self.timeout, follow_redirects=True) as client:
@@ -166,7 +170,26 @@ class HeadHunterFetcher(BaseJobFetcher):
                         salary_info = parse_hh_salary(salary_text)
 
                         addr_el = parent.find("span", {"data-qa": "vacancy-serp__vacancy-address"}) or parent.find("div", {"data-qa": "vacancy-serp__vacancy-address"})
-                        address = addr_el.get_text(strip=True) if addr_el else "СНГ / Remote"
+                        address = addr_el.get_text(strip=True) if addr_el else "Не указана"
+
+                        # Проверяем наличие бейджа удаленной работы в карточке SERP
+                        remote_badge = (
+                            parent.find(attrs={"data-qa": "vacancy-label-work-schedule-remote"})
+                            or parent.find(string=re.compile(r"можно\s+удалённо|удаленная\s+работа|удалённо", re.I))
+                        )
+                        card_text_lower = parent.get_text(" ", strip=True).lower()
+                        has_office_street = bool(
+                            re.search(r"\b(?:улица|ул\.|проспект|пр-т|проезд|переулок|пер\.|бульвар|шоссе|набережная|д\.\s*\d)\b", address.lower())
+                        )
+                        is_remote = bool(remote_badge) or (
+                            params.get("schedule") == "remote" and not has_office_street and "(офис)" not in title_lower
+                        )
+
+                        if search_profile.work_format.remote_only and not is_remote:
+                            continue
+
+                        if is_remote and "удален" not in address.lower() and "remote" not in address.lower():
+                            address = f"{address} (Удаленно)" if address != "Не указана" else "Удаленно (Remote)"
 
                         req_el = parent.find("div", {"data-qa": "vacancy-serp__vacancy_snippet_requirement"})
                         req = clean_html(req_el.get_text(strip=True)) if req_el else ""
@@ -181,6 +204,29 @@ class HeadHunterFetcher(BaseJobFetcher):
                             summary.append(f"Обязанности: {responsibility}")
 
                         direct_url = clean_href if clean_href.startswith("http") else f"https://hh.ru{clean_href}"
+                        desc_full = f"{req}\n\n{responsibility}".strip()
+
+                        # Если сниппеты на SERP пусты, подгружаем полный текст со страницы вакансии
+                        if not desc_full and vac_id.isdigit():
+                            try:
+                                detail_resp = await client.get(direct_url)
+                                if detail_resp.status_code == 200:
+                                    detail_soup = BeautifulSoup(detail_resp.text, "html.parser")
+                                    wf_el = detail_soup.find(attrs={"data-qa": "work-formats-text"}) or detail_soup.find(attrs={"data-qa": "vacancy-view-work-schedule"})
+                                    wf_text = wf_el.get_text(" ", strip=True).lower() if wf_el else ""
+                                    if "на месте работодателя" in wf_text and "удалённо" not in wf_text and "удаленно" not in wf_text:
+                                        continue
+                                    desc_el = detail_soup.find(attrs={"data-qa": "vacancy-description"})
+                                    if desc_el:
+                                        desc_full = clean_html(str(desc_el))
+                                        desc_lines = [l for l in desc_full.split("\n") if len(l) > 30]
+                                        if desc_lines:
+                                            summary = desc_lines[:3]
+                            except Exception as detail_err:
+                                logger.debug(f"[{self.name}] Не удалось загрузить детали {direct_url}: {detail_err}")
+
+                        if not desc_full and is_remote:
+                            desc_full = f"{title} — {employer} ({address}). Удаленная работа (remote)."
 
                         job = JobPosting(
                             external_id=str(vac_id),
@@ -188,11 +234,11 @@ class HeadHunterFetcher(BaseJobFetcher):
                             title=title,
                             company=employer,
                             location=address,
-                            is_remote=True,
+                            is_remote=is_remote,
                             direct_url=direct_url,
                             salary=salary_info,
                             description_summary=summary,
-                            description_full=f"{req}\n\n{responsibility}",
+                            description_full=desc_full,
                             published_at=datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S"),
                             updated_at=datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S"),
                         )
@@ -212,8 +258,8 @@ class HeadHunterFetcher(BaseJobFetcher):
             direct_url = item.get("alternate_url", f"https://hh.ru/vacancy/{job_id}")
 
             area = item.get("area", {})
-            location_name = area.get("name", "СНГ / Remote") if area else "Remote"
-            schedule = item.get("schedule", {})
+            location_name = area.get("name", "Не указана") if area else "Не указана"
+            schedule = item.get("schedule", {}) or {}
             is_remote = schedule.get("id") == "remote" or "remote" in location_name.lower() or "удален" in location_name.lower()
 
             sal_data = item.get("salary")

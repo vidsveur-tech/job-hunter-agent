@@ -50,13 +50,16 @@ class JetBrainsFetcher(BaseJobFetcher):
 
             # Локации и офисы
             loc_obj = item.get("location") or {}
-            loc_name = loc_obj.get("name", "") if isinstance(loc_obj, dict) else str(loc_obj)
+            loc_name = (loc_obj.get("name") or "") if isinstance(loc_obj, dict) else str(loc_obj)
 
             offices = item.get("offices", [])
             office_names = [o.get("name") for o in offices if isinstance(o, dict) and o.get("name")]
 
-            location = loc_name if loc_name else (", ".join(office_names) if office_names else "Europe / Remote")
-            is_remote = "remote" in location.lower() or len(office_names) > 1
+            location = loc_name if loc_name else (", ".join(office_names) if office_names else "Не указана")
+            is_remote = "remote" in location.lower() or "home" in location.lower() or "anywhere" in location.lower()
+
+            if search_profile and search_profile.work_format.remote_only and not is_remote:
+                return None
 
             # Метаданные (Категория, Команда)
             metadata = item.get("metadata", []) or []

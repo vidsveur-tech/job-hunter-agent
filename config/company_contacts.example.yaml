@@ -1,0 +1,5 @@
+# Пример файла локальных контактов HR/рекрутеров.
+# Скопируйте в config/company_contacts.local.yaml (в .gitignore).
+# Ключ — slug или название компании (без учёта регистра).
+contacts:
+  example-company: "Прямой контакт рекрутера: Имя Фамилия (https://www.linkedin.com/in/example/)"

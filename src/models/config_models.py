@@ -1,5 +1,12 @@
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Union
 from pydantic import BaseModel, Field
+
+
+class ATSBoardConfig(BaseModel):
+    slug: str
+    name: Optional[str] = None
+    domain: Optional[str] = None
+    notes: Optional[str] = None
 
 
 class KeywordsConfig(BaseModel):
@@ -64,6 +71,7 @@ class GradesFilterConfig(BaseModel):
 class ScoringRulesConfig(BaseModel):
     automation_bonus: int = 10
     ai_ml_bonus: int = 10
+    crypto_igaming_bonus: int = 5
 
 
 class TimezonesConfig(BaseModel):
@@ -72,6 +80,13 @@ class TimezonesConfig(BaseModel):
     ideal_min_utc: Optional[int] = 5
     ideal_max_utc: Optional[int] = 12
     strict_filter: bool = True
+
+
+class ATSConfig(BaseModel):
+    lever: List[Union[str, ATSBoardConfig]] = Field(default_factory=list)
+    greenhouse: List[Union[str, ATSBoardConfig]] = Field(default_factory=list)
+    ashby: List[Union[str, ATSBoardConfig]] = Field(default_factory=list)
+    teamtailor: List[Union[str, ATSBoardConfig]] = Field(default_factory=list)
 
 
 class SearchProfile(BaseModel):
@@ -87,6 +102,7 @@ class SearchProfile(BaseModel):
     languages_filter: LanguagesFilterConfig = Field(default_factory=LanguagesFilterConfig)
     grades_filter: GradesFilterConfig = Field(default_factory=GradesFilterConfig)
     scoring_rules: ScoringRulesConfig = Field(default_factory=ScoringRulesConfig)
+    ats: ATSConfig = Field(default_factory=ATSConfig)
 
 
 class SearchProfileConfig(BaseModel):

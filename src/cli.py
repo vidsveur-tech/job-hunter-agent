@@ -11,15 +11,17 @@ from rich.panel import Panel
 from src.config import settings, load_search_profile, load_user_resume
 from src.fetchers import (
     HeadHunterFetcher,
-    ArbeitnowFetcher,
-    RemoteOKFetcher,
-    JobicyFetcher,
-    HimalayasFetcher,
-    AdzunaFetcher,
-    JSearchFetcher,
     EPAMFetcher,
     MiroFetcher,
     JetBrainsFetcher,
+    LeverFetcher,
+    GreenhouseFetcher,
+    AshbyFetcher,
+    TeamtailorFetcher,
+    JobicyFetcher,
+    HimalayasFetcher,
+    RemoteOKFetcher,
+    ArbeitnowFetcher,
 )
 from src.models.job import JobPosting, JobStatus
 from src.services.scorer import JobScorer
@@ -38,15 +40,17 @@ console = Console()
 async def _fetch_all_jobs(profile) -> List[JobPosting]:
     fetchers = [
         HeadHunterFetcher(),
-        ArbeitnowFetcher(),
-        RemoteOKFetcher(),
-        JobicyFetcher(),
-        HimalayasFetcher(),
-        AdzunaFetcher(),
-        JSearchFetcher(),
         EPAMFetcher(),
         MiroFetcher(),
         JetBrainsFetcher(),
+        LeverFetcher(),
+        GreenhouseFetcher(),
+        AshbyFetcher(),
+        TeamtailorFetcher(),
+        JobicyFetcher(),
+        HimalayasFetcher(),
+        RemoteOKFetcher(),
+        ArbeitnowFetcher(),
     ]
 
     tasks = []
@@ -69,6 +73,20 @@ async def _fetch_all_jobs(profile) -> List[JobPosting]:
             logger.error(f"Ошибка при сборе вакансий: {res}")
 
     return all_jobs
+
+
+def _print_delta_jobs(section_title: str, jobs: List[JobPosting]) -> None:
+    """Выводит компактный список новых или обновлённых вакансий для быстрого обзора в чате."""
+    if not jobs:
+        return
+    console.print(f"\n[bold]{section_title} ({len(jobs)}):[/bold]")
+    for idx, job in enumerate(jobs, start=1):
+        score = f"{job.match_score:.0f}%" if job.match_score is not None else "—"
+        location = job.location or "Remote"
+        console.print(
+            f"  {idx}. [{score}] {job.title} — {job.company} ({location})\n"
+            f"     ID: {job.id} | URL: {job.direct_url}"
+        )
 
 
 @app.command(name="run")
@@ -104,8 +122,7 @@ def run_job_hunt(
 
     console.print(f"[green]✓ Прошли скоринг и фильтры:[/green] {len(scored_jobs)} (отфильтровано стоп-словами/черным списком: {filtered_out})")
 
-    # 4. Резервное копирование, очистка неактуальных и сохранение в БД
-    tracker.backup_tracker_file()
+    # 4. Очистка неактуальных и сохранение в БД
     purged_count = db.purge_blacklisted_jobs(scorer)
     if purged_count > 0:
         console.print(f"[yellow]🧹 Удалено из базы устаревших/исключенных вакансий (Америка/стоп-слова):[/yellow] {purged_count}")
@@ -165,6 +182,11 @@ def run_job_hunt(
     table.add_row("🚫 В архиве (скрыто)", str(len(archived_jobs)))
     console.print(table)
 
+    _print_delta_jobs("🔥 Новые вакансии", active_new)
+    _print_delta_jobs("🔄 Обновлённые вакансии", active_updated)
+    if not active_new and not active_updated:
+        console.print("\n[dim]Новых и обновлённых вакансий за прогон не найдено.[/dim]")
+
     console.print(f"\n[bold green]✓ Готово![/bold green]")
     console.print(f"📄 Активный трекер вакансий: [cyan]{tracker_path}[/cyan]")
     console.print(f"🌐 HTML-дайджест: [cyan]digest.html[/cyan] (и {digest_html_path})")
@@ -184,7 +206,6 @@ def generate_digest_command(
 
     # Сначала синхронизируем ручные заметки и статус из job_tracker.md в базу
     tracker.sync_existing_tracker_to_db()
-    tracker.backup_tracker_file()
 
     purged_count = db.purge_blacklisted_jobs(scorer)
     if purged_count > 0:

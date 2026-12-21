@@ -143,35 +143,35 @@ def test_scorer_stop_words_linguistic_in_title(sample_profile):
 
 
 def test_scorer_stop_words_wildcard(sample_profile):
-    sample_profile.blacklist.stop_words_in_title.append("беттинг*")
-    sample_profile.blacklist.stop_words_in_description.append("betting*")
+    sample_profile.blacklist.stop_words_in_title.append("строительн*")
+    sample_profile.blacklist.stop_words_in_description.append("translation*")
     scorer = JobScorer(sample_profile)
 
-    # 1. Вакансия со склонением в названии: "беттинговый"
+    # 1. Вакансия со склонением в названии: "строительный"
     job_title = JobPosting(
-        external_id="bet-1",
+        external_id="build-1",
         source="Test",
-        title="QA Automation Engineer (беттинговый проект)",
-        company="BetTech",
-        direct_url="https://example.com/bet1",
+        title="QA Automation Engineer (строительный проект)",
+        company="BuildTech",
+        direct_url="https://example.com/build1",
         description_full="Python Playwright",
     )
     is_blocked, reason = scorer.is_blacklisted(job_title)
     assert is_blocked is True
-    assert "беттинг*" in reason
+    assert "строительн*" in reason
 
-    # 2. Вакансия со словом в описании: "bettings"
+    # 2. Вакансия со словом в описании: "translations"
     job_desc = JobPosting(
-        external_id="bet-2",
+        external_id="trans-2",
         source="Test",
         title="QA Automation Engineer",
         company="GoodTech",
-        direct_url="https://example.com/bet2",
-        description_full="We develop high-load betting platforms with Python.",
+        direct_url="https://example.com/trans2",
+        description_full="We develop high-load translations platforms with Python.",
     )
     is_blocked, reason = scorer.is_blacklisted(job_desc)
     assert is_blocked is True
-    assert "betting*" in reason
+    assert "translation*" in reason
 
 
 def test_scorer_excluded_regions(sample_profile):
@@ -867,5 +867,92 @@ def test_ai_ml_bonus_scoring(sample_profile):
     scored_no_ai = scorer.score_job(job_no_ai)
     assert "AI / ИИ" not in scored_no_ai.matched_skills
     assert scored_ai.match_score > scored_no_ai.match_score
+
+
+def test_crypto_igaming_bonus_scoring(sample_profile):
+    scorer = JobScorer(sample_profile)
+
+    base_job = JobPosting(
+        external_id="base-1",
+        source="Test",
+        title="QA Engineer",
+        company="RegularTech",
+        location="Europe / Remote",
+        direct_url="https://example.com/base",
+        description_full="Python Playwright API.",
+    )
+    base_score = scorer.score_job(base_job).match_score
+
+    # 1. Бонус +5 за domain из TARGET_BOARDS
+    domain_job = JobPosting(
+        external_id="dom-1",
+        source="Greenhouse (bybit)",
+        title="QA Engineer",
+        company="Bybit",
+        location="Europe / Remote",
+        direct_url="https://example.com/bybit",
+        description_full="Python Playwright API.",
+        domain="crypto",
+    )
+    assert scorer.score_job(domain_job).match_score == base_score + 5
+
+    # 2. Бонус +5 за ключевые слова (web3 / blockchain / sportsbook / igaming) без domain
+    kw_job = JobPosting(
+        external_id="kw-1",
+        source="Test",
+        title="QA Engineer (Web3 & iGaming)",
+        company="SomeTech",
+        location="Europe / Remote",
+        direct_url="https://example.com/kw",
+        description_full="Python Playwright API testing for sportsbook and smart contract platform.",
+    )
+    assert scorer.score_job(kw_job).match_score == base_score + 5
+
+
+def test_office_and_hybrid_jobs_blocked_in_remote_only(sample_profile):
+    scorer = JobScorer(sample_profile)
+
+    # 1. Вакансия с уличным адресом и пустым описанием (кейс HH Ташкент, ул. Водил, 7)
+    hh_office_job = JobPosting(
+        external_id="139650805",
+        source="HeadHunter",
+        title="QA Engineer (Web) — Middle | Manual Testing",
+        company="ОООPROJECTS (GK Consulting)",
+        location="Ташкент, Мирабадский район, улица Водил, 7",
+        is_remote=True,
+        direct_url="https://hh.ru/vacancy/139650805",
+        description_full="\n\n",
+    )
+    is_blocked, reason = scorer.is_blacklisted(hh_office_job)
+    assert is_blocked is True
+    assert scorer.score_job(hh_office_job).match_score == 0
+
+    # 2. Вакансия с '(офис)' в названии
+    hh_title_office = JobPosting(
+        external_id="138698179",
+        source="HeadHunter",
+        title="QA engineer Тестировщик (офис)",
+        company="Трансимпериал Запад",
+        location="Минск",
+        is_remote=True,
+        direct_url="https://hh.ru/vacancy/138698179",
+        description_full="Python Playwright",
+    )
+    assert scorer.is_blacklisted(hh_title_office)[0] is True
+
+    # 3. Вакансия с is_remote=False и 'remote desktop' в описании
+    non_remote_rdp = JobPosting(
+        external_id="rdp-1",
+        source="JSearch",
+        title="Software QA Engineer",
+        company="Keysight",
+        location="SG",
+        is_remote=False,
+        direct_url="https://example.com/rdp",
+        description_full="Experience with remote desktop technologies such as VNC, RDP. Python, API.",
+    )
+    assert scorer.is_blacklisted(non_remote_rdp)[0] is True
+
+
 
 

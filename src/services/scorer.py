@@ -41,7 +41,7 @@ def classify_region(location: str) -> Tuple[str, str]:
         "петропавловск-камчатский", "магадан", "анапа", "геленджик", "норильск", "пятигорск", "кисловодск",
         "ессентуки", "нефтеюганск", "нефтекамск", "альметьевск", "первоуральск", "димитровград", "камышин",
         "муром", "северодвинск", "великие луки", "батайск", "новочеркасск", "копейск", "новомосковск", "кызыл",
-        "рубцовск", "майкоп", "ковров", "хасавюрт", "дербент", "ачинск", "елец", "находка"
+        "рубцовск", "майкоп", "ковров", "хасавюрт", "дербент", "ачинск", "елец", "находка", "сурск", "пензенская область"
     ]
     if any(re.search(rf"\b{re.escape(k)}\b", loc) if len(k) <= 4 else k in loc for k in russia_keywords):
         return "russia", "🇷🇺 Россия"
@@ -146,9 +146,10 @@ def classify_region(location: str) -> Tuple[str, str]:
 class JobScorer:
     # Паттерны ограничений по региону Америка и отрицательным таймзонам
     AMERICA_TIMEZONE_PATTERNS = [
-        r"\b(?:only|based|located|reside|authorized|living|legal)\s+(?:in|to\s+work\s+in)\s+(?:the\s+)?(?:us|usa|united states|canada|latam|latin america|north america|south america)\b",
-        r"\b(?:us|usa|canada|latam|latin america|north america|south america)\s+(?:only|citizens?|residents?|based)\b",
+        r"\b(?:only|based|located|reside|authorized|living|legal|candidates|remotely\s+within)\s+(?:in|to\s+work\s+in)?\s*(?:the\s+)?(?:contiguous\s+)?(?:us|usa|united states|canada|latam|latin america|north america|south america)\b",
+        r"\b(?:us|usa|usc|canada|latam|latin america|north america|south america)\s+(?:only|citizens?|residents?|based)\b",
         r"\b(?:est|pst|cst|mst|edt|pdt|cdt|mdt|pt|et|ct|mt)\s+(?:time\s*zone|timezone|hours|working\s*hours|team)\b",
+        r"\b(?:work|working)\s+in\s+(?:est|pst|cst|mst|edt|pdt|cdt|mdt)\b",
         r"\b(?:pacific|eastern|central|mountain)\s+(?:time|standard\s+time|daylight\s+time)\b",
         r"\baligned\s+with\s+(?:the\s+)?(?:pacific|eastern|central|mountain|us)\b",
         r"\b(?:within\s+us\s+eastern|us\s+eastern\s*\(?est\)?)\b",
@@ -160,16 +161,26 @@ class JobScorer:
 
     # Паттерны офисной / гибридной работы и строгих локальных привязок при remote_only
     WORK_FORMAT_RESTRICTION_PATTERNS = [
-        r"\b(?:fully|strictly|100%)\s+on[- ]?site\b",
-        r"\bon[- ]?site\s+position\b",
-        r"\bon[- ]?site\s+working\s+mode\b",
+        r"\b(?:fully|strictly|100%|primarily)\s+(?:an\s+)?on[- ]?site\b",
+        r"\bon[- ]?site\s+(?:position|role|presence|working\s+mode)\b",
+        r"\boffice[- ]based\s+(?:role|position)\b",
+        r"^office[- ]based\s*[-–—]",
+        r"\brequired\s+on[- ]?site\s+presence\b",
         r"\bin\s+an\s+onsite\s+working\b",
+        r"\bdesigned\s+as\s+['\"‘’]?(?:onsite|on-site|hybrid)\b",
+        r"\b\d+\s+giorni\s+onsite\b",
         r"\bon\s+site\b",
-        r"\bwork\s+from\s+our\s+office\b",
+        r"\bwork\s+from\s+(?:our|the|an?)\s+office\b",
+        r"\bregular\s+work\s+from\s+office\b",
+        r"\bworking\s+from\s+the\s+office\s+\d+",
+        r"\b\d+\s*(?:-\s*\d+\s*)?days?\s+(?:per|a)\s+week\s+(?:in|at|from)\s+(?:the\s+|our\s+|an?\s+\w+\s+)?office\b",
         r"\bbased\s+at\s+our\s+office\b",
+        r"\benvironmental\s+conditions:?\s+office\b",
         r"\bhybrid[- ]by[- ]design\b",
-        r"\bhybrid\s+work\s+model\b",
-        r"\bhybrid\s+role\b",
+        r"\bhybrid\s+(?:work\s+model|model|role|working|work\s+position)\b",
+        r"\b(?:working\s+mode|working\s+model|work\s+mode|type\s+of\s+work)\s*:\s*hybrid\b",
+        r"\bon\s+a\s+hybrid\s+basis\b",
+        r"\bhybrid\s*[–—\-]\s*\d+\s*days?\b",
         r"\bhybrid\s+with\s+potential\s+remote\b",
         r"\bh[íi]brido\b",
         r"\bpresencial\b",
@@ -178,11 +189,29 @@ class JobScorer:
         r"\bpraca\s+hybrydowa\b",
         r"\blavoro\s+ibrido\b",
         r"\bpotential\s+remote\s+work\s+within\s+[a-zа-я]+\b",
-        r"\bremote\s+within\s+(?!taiwan|thailand|singapore|australia|new zealand)[a-zа-я]+\b",
+        r"\bremote(?:ly)?\s+within\s+(?:the\s+)?(?:contiguous\s+)?(?!taiwan|thailand|singapore|australia|new zealand)[a-zа-я]+\b",
         r"\bopportunity\s+to\s+work\s+remotely\s+within\s+[a-zа-я]+\b",
         r"\bwork\s+remotely\s+within\s+(?!taiwan|thailand|singapore|australia|new zealand)[a-zа-я]+\b",
         r"\bdv\s+cleared\b",
         r"\bsecurity\s+clearance\b",
+        # Русские маркеры офиса / гибрида / территории работодателя
+        r"\(\s*офис\s*\)",
+        r"\[\s*офис\s*\]",
+        r"\bработа\s+в\s+офисе\b",
+        r"\bтолько\s+(?:в\s+)?офис(?:е)?\b",
+        r"\bполный\s+день\s+в\s+офисе\b",
+        r"\bофисный\s+формат\b",
+        r"\bна\s+месте\s+работодателя\b",
+        r"\bтерритори[яи]\s+работодателя\b",
+        r"\bформат(?:\s+работы)?\s*:\s*(?:офис|гибрид)\b",
+        r"\bгибридн(?:ый|ом)\s+(?:формат|график|режим)\b",
+    ]
+
+    # Паттерны уличных/офисных адресов в поле location
+    OFFICE_LOCATION_PATTERNS = [
+        r"\b(?:улица|ул\.|проспект|пр-т|проезд|переулок|пер\.|бульвар|шоссе|набережная|наб\.|д\.\s*\d+|дом\s+\d+|стр\.\s*\d+|корп\.\s*\d+)\b",
+        r"\(\s*(?:офис|office|hybrid|гибрид|on-?site)\s*\)",
+        r"\bhybrid\b",
     ]
 
     # Паттерны исключенных регионов и сомнительных сайтов в URL
@@ -196,6 +225,8 @@ class JobScorer:
         r"costa-rica",
         r"latam-based",
         r"-spain--e[0-9a-f]+",
+        r"/-in-remote,us",
+        r"/-in-[a-z-]+,(?:ca|ny|tx|va|fl|il|wa|ma|nj|ga|nc|pa|oh|mi|co|az)\b",
     ]
 
     # Паттерны легаси/миграционных чужих стеков (например Gonkey / Java миграции)
@@ -248,7 +279,7 @@ class JobScorer:
     DISALLOWED_LANG_PATTERNS = {
         "Java": r"\bjava\b(?!script)",
         "Kotlin": r"\bkotlin\b",
-        "C#": r"(?:(?:\b|_)c\s*#(?!\w)|(?:\b|_)csharp(?:\b|_)|(?:\b|_)\.net(?:\b|_))",
+        "C#": r"(?:(?:\b|_)c\s*#(?!\w)|(?:\b|_)csharp(?:\b|_)|(?:\b|\s|_)\.net(?:\b|_))",
         "Go": r"\b(?:golang|go\s*lang)\b|\b(?:язык\w*\s+go|стек\s*:\s*go|go\s*(?:developer|engineer|автотест\w*)|на\s+go|go\s*/|/\s*go)\b",
     }
 
@@ -269,6 +300,14 @@ class JobScorer:
     AUTOMATION_PATTERNS = [
         r"\b(?:automation|автоматизац\w*|автотест\w*|aqa|sdet|test\s*automation|automated\s*testing)\b"
     ]
+
+    # Целевые домены и ключевые слова Crypto / iGaming (+5 бонусных баллов)
+    TARGET_DOMAINS = {"crypto", "igaming", "crypto_igaming"}
+    CRYPTO_IGAMING_KEYWORDS = {
+        "crypto", "web3", "blockchain", "defi", "usdt", "usdc",
+        "stablecoin", "wallet", "smart contract", "token",
+        "igaming", "casino", "sportsbook", "betting", "gambling", "slot", "rng",
+    }
 
     def __init__(self, search_profile: SearchProfile):
         self.profile = search_profile
@@ -291,6 +330,19 @@ class JobScorer:
                 matched_disallowed.append(lang_name)
 
         if matched_disallowed:
+            # Если запрещенный язык прямо указан в заголовке (например, 'QA Automation Engineer C#' или 'Senior .NET Test Automation Engineer'),
+            # то в заголовке обязательно должен быть указан и разрешенный язык (Python / JS / TS)
+            title_lower = job.title.lower()
+            title_has_disallowed = any(re.search(pat, title_lower) for pat in self.DISALLOWED_LANG_PATTERNS.values())
+            if title_has_disallowed:
+                title_has_allowed = any(
+                    re.search(pat, title_lower)
+                    for pat in [r"\bpython\b", r"\bpython3\b", r"\bpy\b", r"\bjavascript\b", r"\bjs\b", r"\btypescript\b", r"\bts\b"]
+                )
+                if not title_has_allowed:
+                    langs_str = ", ".join(matched_disallowed)
+                    return True, f"Язык автоматизации: {langs_str} без альтернативы на Python/JS/TS/Playwright"
+
             has_allowed_alternative = any(re.search(pat, combined_text) for pat in self.ALLOWED_LANG_PATTERNS)
             if not has_allowed_alternative:
                 langs_str = ", ".join(matched_disallowed)
@@ -436,18 +488,34 @@ class JobScorer:
 
         # 6.1 Проверка офисного / гибридного формата при remote_only
         if self.profile.work_format.remote_only:
+            if not job.is_remote:
+                return True, "Вакансия помечена источником как не удаленная (is_remote=False)"
+
+            if re.search(r"\b(?:hybrid|гибрид|on-?site)\b", title_lower):
+                return True, f"Гибридный или офисный формат в заголовке: '{job.title}'"
+
+            for loc_pat in self.OFFICE_LOCATION_PATTERNS:
+                if re.search(loc_pat, loc_lower) and "remote" not in loc_lower and "удален" not in loc_lower:
+                    return True, f"Офисный адрес или гибрид в локации: '{job.location}'"
+
             for wf_pat in self.WORK_FORMAT_RESTRICTION_PATTERNS:
-                if re.search(wf_pat, desc_lower) or re.search(wf_pat, title_lower):
+                if re.search(wf_pat, desc_lower) or re.search(wf_pat, title_lower) or re.search(wf_pat, loc_lower):
                     return True, f"Не подходит формат работы (офис / гибрид / локальная привязка к стране)"
 
             # Обязательное подтверждение удаленки: в названии, локации или тексте должно быть слово об удаленной работе
+            # Исключаем технические словосочетания вроде 'remote desktop', 'remote control', 'remote access'
             remote_confirm_patterns = [
-                r"\bremote\b", r"\bудален\w*", r"\bудалён\w*", r"\bдистанционн\w*",
+                r"\bremote\b(?!\s+(?:desktop|control|access|server|execution|code|device|repository))",
+                r"\bremotely\b",
+                r"\bудален\w*", r"\bудалён\w*", r"\bдистанционн\w*",
                 r"\bwork\s+from\s+home\b", r"\bwfh\b", r"\banywhere\b", r"\bteletrabajo\b",
-                r"\bhome[\s-]office\b", r"\btélétravail\b", r"\bpraca\s+zdalna\b"
+                r"\bhome[\s-]*(?:office|based)\b", r"\btélétravail\b", r"\bpraca\s+zdalna\b"
             ]
             full_content = f"{title_lower} {loc_lower} {desc_lower}"
             has_remote_sign = any(re.search(pat, full_content) for pat in remote_confirm_patterns)
+            # Если описание пустое (например, карточка HH без текста и без слова 'удаленно' в локации/заголовке) — отклоняем
+            if not desc_lower.strip() and not has_remote_sign:
+                return True, "Пустое описание без подтверждения удаленного формата (remote / удаленка)"
             if not has_remote_sign and not job.is_remote:
                 return True, "Нет явного указания на удаленный формат (remote / удаленка / wfh)"
 
@@ -568,7 +636,15 @@ class JobScorer:
         if any(r in loc_lower for r in self.IDEAL_REGIONS_KEYWORDS) or reg_cat in ("cis_kz", "asia", "australia"):
             timezone_bonus = 5
 
-        # 7. Расчет составляющих скора
+        # 7. Бонус +5 баллов за Crypto / iGaming (по домену TARGET_BOARDS или ключевым словам)
+        crypto_igaming_bonus = 0
+        has_target_domain = bool(job.domain and job.domain.lower() in self.TARGET_DOMAINS)
+        has_crypto_igaming_kw = any(kw in text_lower for kw in self.CRYPTO_IGAMING_KEYWORDS)
+        if has_target_domain or has_crypto_igaming_kw:
+            scoring_rules = getattr(self.profile, "scoring_rules", None)
+            crypto_igaming_bonus = getattr(scoring_rules, "crypto_igaming_bonus", 5) if scoring_rules else 5
+
+        # 8. Расчет составляющих скора
         primary_total = len(self.profile.skills.primary) or 1
         primary_score = (len(matched_primary) / primary_total) * 45.0  # макс 45 баллов
 
@@ -578,7 +654,15 @@ class JobScorer:
         else:
             secondary_score = 0.0
 
-        total_score = int(primary_score + secondary_score + role_score + automation_bonus + ai_bonus + timezone_bonus)
+        total_score = int(
+            primary_score
+            + secondary_score
+            + role_score
+            + automation_bonus
+            + ai_bonus
+            + timezone_bonus
+            + crypto_igaming_bonus
+        )
         total_score = max(0, min(100, total_score))
 
         job.match_score = total_score

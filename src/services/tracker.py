@@ -21,10 +21,10 @@ class JobTrackerService:
         self.active_tracker_file = project_root / "job_tracker_active.md"
         self.archive_tracker_file = project_root / "data" / "job_tracker_archive.md"
         self.backup_dir = project_root / "data" / "backup"
-        self.backup_dir.mkdir(parents=True, exist_ok=True)
 
     def backup_tracker_file(self):
         """Создает резервную копию job_tracker.md и job_tracker_active.md перед перезаписью."""
+        self.backup_dir.mkdir(parents=True, exist_ok=True)
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
         for tf, bak_name in [(self.tracker_file, "job_tracker.md.bak"), (self.active_tracker_file, "job_tracker_active.md.bak")]:
             if tf.exists():

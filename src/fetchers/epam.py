@@ -19,16 +19,17 @@ class EPAMFetcher(BaseJobFetcher):
 
     async def fetch(self, search_profile: SearchProfile) -> List[JobPosting]:
         jobs: List[JobPosting] = []
+        seen_uids = set()
+        search_queries = ["QA", "Test Automation", "Quality Assurance", "SDET"]
 
         try:
             async with self.get_client() as client:
                 page_size = 50
-                # Запрашиваем первые 2 страницы удаленных вакансий (до 100 вакансий за один запуск)
-                for page in range(2):
-                    offset = page * page_size
+                for q in search_queries:
                     params = {
                         "facets": "vacancy_type=remote",
-                        "from": offset,
+                        "q": q,
+                        "from": 0,
                         "size": page_size,
                         "sortBy": "relevance",
                         "websiteLocale": "en-us",
@@ -37,23 +38,24 @@ class EPAMFetcher(BaseJobFetcher):
 
                     response = await client.get(self.SEARCH_API_URL, params=params)
                     if response.status_code != 200:
-                        logger.warning(f"[{self.name}] Ошибка API (offset {offset}): {response.status_code}")
-                        break
+                        logger.warning(f"[{self.name}] Ошибка API (q={q}): {response.status_code}")
+                        continue
 
                     data = response.json()
                     data_obj = data.get("data", {})
                     items = data_obj.get("jobs", [])
                     if not items:
-                        break
+                        continue
 
                     for item in items:
+                        uid = item.get("uid") or item.get("_key") or item.get("unique_id")
+                        if uid and uid in seen_uids:
+                            continue
                         job = self._parse_item(item, search_profile)
                         if job:
+                            if uid:
+                                seen_uids.add(uid)
                             jobs.append(job)
-
-                    total = data_obj.get("total", 0)
-                    if offset + page_size >= total:
-                        break
 
         except Exception as e:
             logger.error(f"[{self.name}] Ошибка при получении вакансий EPAM: {e}", exc_info=True)
@@ -96,8 +98,10 @@ class EPAMFetcher(BaseJobFetcher):
             if city_names:
                 location_parts.append(", ".join(city_names))
 
-            location = " / ".join(location_parts) if location_parts else "Global Remote"
+            location = " / ".join(location_parts) if location_parts else "Remote"
             is_remote = item.get("vacancy_type") == "Remote" or "remote" in location.lower()
+            if is_remote and "remote" not in location.lower():
+                location = f"{location} (Remote)"
 
             # URL вакансии
             seo = item.get("seo") or {}
