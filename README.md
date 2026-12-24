@@ -21,7 +21,10 @@
 # 4. Вывод готового промпта для генерации Cover Letter через IDE / ИИ-ассистента
 .venv/bin/python main.py cover-letter <ID_ВАКАНСИИ> --ai-prompt
 
-# 5. Синхронизация ручных правок (статусы, заметки) из job_tracker.md в БД и перегенерация HTML-дайджеста
+# 5. Быстрое обновление статуса/заметки по вакансии с синхронизацией отчетов
+.venv/bin/python main.py update <ID_ИЛИ_НАЗВАНИЕ> -s applied -n "Отправила резюме"
+
+# 6. Синхронизация ручных правок (статусы, заметки) из job_tracker.md в БД и перегенерация HTML-дайджеста
 .venv/bin/python main.py digest
 ```
 
@@ -38,16 +41,17 @@
 | **Greenhouse ATS** | `https://boards-api.greenhouse.io/v1/boards/{board_token}/jobs?content=true` | Настраиваемый список целевых компаний | Публичный REST API (бесплатно, прямая ссылка) |
 | **Ashby ATS** | `https://api.ashbyhq.com/posting-api/job-board/{company_slug}` | Настраиваемый список целевых компаний | Публичный Job Board API (бесплатно, прямая ссылка) |
 | **Teamtailor ATS** | `https://{host}/jobs.rss` | Настраиваемый список целевых компаний | Публичный RSS-фид (бесплатно, прямая ссылка) |
+| **Workable ATS** | `https://apply.workable.com/api/v3/accounts/{slug}/jobs` | Настраиваемый список целевых компаний | Публичный Job Board API (бесплатно, прямая ссылка) |
 | **JetBrains** | `https://resources.jetbrains.com/storage/greenhouse/greenhouse-data.json` | Европа, Remote | Открытый JSON Data Feed (бесплатно) |
 | **EPAM Systems** | `https://careers.epam.com/api/jobs/v2/search/careers-i18n` | Казахстан, СНГ, Европа, Global Remote | Официальный Careers REST API (бесплатно) |
-| **Miro** | `https://miro.com/careers/open-positions/` | Европа, APAC, Global Remote | Парсер открытых позиций компании (бесплатно) |
+| **Miro** | `https://boards-api.greenhouse.io/v1/boards/realtimeboardglobal/jobs?content=true` | Европа, APAC, Global Remote | Публичный Greenhouse API (бесплатно) |
 | **HeadHunter** | `https://api.hh.ru/vacancies` | Казахстан (`area=40`), СНГ, Remote | REST API (`HH_ACCESS_TOKEN` в `.env`) |
 | **Jobicy** | `https://jobicy.com/api/v2/remote-jobs` | Global Remote | Публичный REST API (бесплатно) |
 | **Himalayas** | `https://himalayas.app/jobs/api` | Global Remote | Публичный REST API (бесплатно) |
 | **RemoteOK** | `https://remoteok.com/api` | Global Remote | Публичный JSON API (бесплатно) |
 | **Arbeitnow** | `https://www.arbeitnow.com/api/job-board-api` | Европа, Remote | Публичный REST API (бесплатно) |
 
-> 💡 **Приоритет прямых откликов:** Основной фокус — прямой сбор из ATS работодателей (Lever, Greenhouse, Ashby, Teamtailor) и карьерных порталов (EPAM, JetBrains, Miro), дополненный бесплатными remote-бордами (Jobicy, Himalayas, RemoteOK, Arbeitnow).
+> 💡 **Приоритет прямых откликов:** Основной фокус — прямой сбор из ATS работодателей (Lever, Greenhouse, Ashby, Teamtailor, Workable) и карьерных порталов (EPAM, JetBrains, Miro), дополненный бесплатными remote-бордами (Jobicy, Himalayas, RemoteOK, Arbeitnow).
 
 ---
 
@@ -56,9 +60,10 @@
 1. **Mandatory Match (Обязательные слова):** Заголовок должен содержать хотя бы одно слово из `keywords.mandatory_any` (например, `QA`, `Quality Assurance`, `Тестировщик`, `Test Engineer`, `AQA`). Иначе вакансия отбрасывается.
 2. **Work Format:** Автоматический отсев вакансий без удаленного формата (`remote_only: true`).
 3. **Черный список и стоп-слова:** Мгновенный отсев компаний из `blacklist.companies` и стоп-слов в названии (`1C`, `Intern`, `Без оплаты`, `Gambling` и др.).
-4. **Расчет Match Score (0–100%):**
-   * **Primary Skills (70% веса):** Совпадения по ключевому стеку из `skills.primary` (`Python`, `Playwright`, `API`).
-   * **Secondary Skills (30% веса):** Совпадения по доп. технологиям из `skills.secondary` (`Pytest`, `Selenium`, `Postman`, `SQL`, `Docker`, `Allure`, `Jira`, `CI/CD` и др.).
+4. **Расчет Match Score (0–100):**
+   * **Primary Skills (до 45 баллов):** Доля совпадений по ключевому стеку из `skills.primary`.
+   * **Secondary Skills (до 20 баллов):** Совпадения по доп. технологиям из `skills.secondary`.
+   * **Бонусы:** `role_score`, `automation_bonus`, `ai_bonus`, `timezone_bonus`, `crypto_igaming_bonus` (итог ограничивается диапазоном 0–100).
    * Карточка вакансии автоматически формирует списки `matched_skills` (совпавшие) и `missing_skills` (требования вакансии, которых нет в первичном стеке).
 
 ---
@@ -142,9 +147,11 @@ job_search/
 ├── config/
 │   ├── search_profile.yaml     # SSOT: ключевые слова, стек, регионы, ATS компании, блэклист
 │   ├── company_contacts.local.yaml # Локальные контакты HR/рекрутеров (в .gitignore)
+│   ├── user_resume.example.md  # Пример резюме кандидата
 │   └── user_resume.md          # Резюме кандидата для персонализации Cover Letter
 ├── data/
 │   ├── jobs.db                 # Локальная SQLite база данных
+│   ├── job_tracker_archive.md  # Архив скрытых и отклонённых вакансий
 │   └── backup/                 # Автоматические резервные копии job_tracker.md
 ├── src/
 │   ├── cli.py                  # Главная точка входа Typer CLI + Rich интерфейс
@@ -155,9 +162,10 @@ job_search/
 │   │   ├── greenhouse.py       # Greenhouse Job Board API (опрос по board token)
 │   │   ├── ashby.py            # Ashby Public Job Board API (опрос по company slug)
 │   │   ├── teamtailor.py       # Teamtailor ATS RSS-фид (/jobs.rss)
+│   │   ├── workable.py         # Workable Public Job Board API
 │   │   ├── epam.py             # EPAM Systems Careers REST API
 │   │   ├── jetbrains.py        # JetBrains Careers Data Feed
-│   │   ├── miro.py             # Miro Careers парсер
+│   │   ├── miro.py             # Miro (Greenhouse API: realtimeboardglobal)
 │   │   ├── jobicy.py           # Jobicy remote jobs API
 │   │   ├── himalayas.py        # Himalayas remote jobs API
 │   │   ├── remoteok.py         # RemoteOK JSON API
@@ -180,6 +188,8 @@ job_search/
 ├── tests/                      # Модульные и интеграционные тесты (pytest)
 ├── main.py                     # Точка входа для запуска CLI
 ├── job_tracker.md              # Интерактивный трекер вакансий в IDE
+├── digest.html                 # Автономный HTML-дайджест
+├── digest.md                   # Markdown-дайджест
 ├── AGENT.md                    # Инструкции, роль и сценарии для AI-ассистента
 └── requirements.txt            # Зависимости проекта
 ```

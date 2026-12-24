@@ -132,3 +132,9 @@ htmlcov/
 # Logs
 *.log
 logs/
+
+# Personal Project Roadmap / Plan
+ROADMAP.md
+
+# Local CVs / applications
+cv/
