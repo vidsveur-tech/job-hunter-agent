@@ -205,6 +205,8 @@ search_profile:
       - "Flipper Devices Inc"
       - "Flipper Devices"
       - "Flipper"
+      - "hermeneutic Investments"
+      - "hermeneutic"
 
   # Черный список (исключения)
   blacklist:
@@ -249,6 +251,7 @@ search_profile:
       - "Лид"
       - "Team Lead"
       - "Head of QA"
+      - "Director"
       - "Mobile"
       - "iOS"
       - "Android"
@@ -457,6 +460,8 @@ search_profile:
         domain: "igaming"
       - name: "Nebius"
         slug: "nebius"
+      - name: "FxPro"
+        slug: "fxpro"
     ashby:
       - "linear"
       - "ramp"
@@ -495,4 +500,12 @@ search_profile:
     teamtailor:
       - name: "Mira"
         slug: "miracare.na.teamtailor.com"
+    workable:
+      - name: "hermeneutic Investments"
+        slug: "hermeneutic"
+        domain: "crypto"
+        notes: "Таймзона UTC+8 (Азия) — отслеживать к переезду в Таиланд"
+      - name: "payabl."
+        slug: "payabl"
+        domain: "fintech"
 

@@ -2,10 +2,10 @@ import asyncio
 import logging
 import re
 from datetime import datetime
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Union
 
 from src.fetchers.base import BaseJobFetcher, clean_html
-from src.models.config_models import SearchProfile
+from src.models.config_models import ATSBoardConfig, SearchProfile
 from src.models.job import JobPosting, SalaryInfo
 
 logger = logging.getLogger("job_hunter.fetchers.lever")
@@ -19,12 +19,21 @@ class LeverFetcher(BaseJobFetcher):
 
     BASE_URL = "https://api.lever.co/v0/postings"
 
-    def __init__(self, companies: Optional[List[str]] = None):
+    def __init__(self, companies: Optional[List[Union[str, ATSBoardConfig, Dict[str, Any]]]] = None):
         super().__init__(name="Lever ATS API", is_free=True)
         self.companies = companies
 
+    @staticmethod
+    def _extract_slug(entry: Union[str, ATSBoardConfig, Dict[str, Any]]) -> str:
+        if isinstance(entry, ATSBoardConfig):
+            return entry.slug.strip()
+        if isinstance(entry, dict):
+            return str(entry.get("slug", "")).strip()
+        return str(entry).strip()
+
     async def fetch(self, search_profile: SearchProfile) -> List[JobPosting]:
-        slugs = self.companies if self.companies is not None else search_profile.ats.lever
+        raw_entries = self.companies if self.companies is not None else search_profile.ats.lever
+        slugs = [s for s in (self._extract_slug(e) for e in raw_entries) if s]
         if not slugs:
             logger.info(f"[{self.name}] Список company slugs пуст.")
             return []

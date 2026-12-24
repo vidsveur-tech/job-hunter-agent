@@ -7,6 +7,7 @@ from .lever import LeverFetcher
 from .greenhouse import GreenhouseFetcher
 from .ashby import AshbyFetcher
 from .teamtailor import TeamtailorFetcher
+from .workable import WorkableFetcher
 from .jobicy import JobicyFetcher
 from .himalayas import HimalayasFetcher
 from .remoteok import RemoteOKFetcher
@@ -22,6 +23,7 @@ __all__ = [
     "GreenhouseFetcher",
     "AshbyFetcher",
     "TeamtailorFetcher",
+    "WorkableFetcher",
     "JobicyFetcher",
     "HimalayasFetcher",
     "RemoteOKFetcher",

@@ -12,6 +12,9 @@ logger = logging.getLogger("job_hunter.fetchers.himalayas")
 
 class HimalayasFetcher(BaseJobFetcher):
     BASE_URL = "https://himalayas.app/jobs/api"
+    SEARCH_URL = "https://himalayas.app/jobs/api/search"
+    SEARCH_QUERIES = ("qa", "qa automation", "sdet", "test automation", "playwright")
+    MAX_PAGES = 3
 
     def __init__(self):
         super().__init__(name="Himalayas (himalayas.app)", is_free=True)
@@ -22,32 +25,65 @@ class HimalayasFetcher(BaseJobFetcher):
 
         try:
             async with self.get_client() as client:
-                for offset in [0, 20, 40, 60]:
-                    response = await client.get(self.BASE_URL, params={"limit": 50, "offset": offset})
-                    if response.status_code != 200:
-                        logger.warning(f"[{self.name}] Ошибка API (offset {offset}) {response.status_code}: {response.text[:150]}")
-                        break
+                for query in self.SEARCH_QUERIES:
+                    for page in range(1, self.MAX_PAGES + 1):
+                        response = await client.get(
+                            self.SEARCH_URL,
+                            params={"q": query, "page": page},
+                        )
+                        if response.status_code != 200:
+                            logger.warning(
+                                f"[{self.name}] Ошибка API (q={query!r}, page={page}) "
+                                f"{response.status_code}: {response.text[:150]}"
+                            )
+                            break
 
-                    data = response.json()
-                    items = data.get("jobs", [])
-                    if not isinstance(items, list) or not items:
-                        break
+                        data = response.json()
+                        items = data.get("jobs", [])
+                        if not isinstance(items, list) or not items:
+                            break
 
-                    for item in items:
-                        slug = item.get("slug") or item.get("guid") or item.get("title")
-                        if slug in seen_ids:
-                            continue
-                        seen_ids.add(slug)
+                        for item in items:
+                            item_id = item.get("guid") or item.get("slug") or item.get("title")
+                            if item_id in seen_ids:
+                                continue
+                            seen_ids.add(item_id)
 
-                        job = self._parse_item(item, search_profile)
-                        if job:
-                            jobs.append(job)
+                            job = self._parse_item(item, search_profile)
+                            if job:
+                                jobs.append(job)
+
+                        if len(items) < 20:
+                            break
 
         except Exception as e:
             logger.error(f"[{self.name}] Исключение при запросе: {e}", exc_info=True)
 
         logger.info(f"[{self.name}] Найдено вакансий: {len(jobs)}")
         return jobs
+
+    def _is_location_allowed(self, loc_list: List[str], search_profile: SearchProfile) -> bool:
+        """Оставляет Worldwide Remote, Portugal, широкие регионы (EU/EMEA/APAC) и страны из target_regions."""
+        if not loc_list:
+            return True
+
+        broad_tokens = ("worldwide", "global", "anywhere", "europe", "european union", "emea", "apac")
+        allowed_countries = {"portugal"}
+        for reg in search_profile.target_regions or []:
+            r = reg.strip().lower()
+            if not r or r in ("europe", "worldwide remote"):
+                continue
+            allowed_countries.add(r)
+            if r == "uk":
+                allowed_countries.update(("united kingdom", "great britain"))
+
+        for loc in loc_list:
+            loc_l = loc.lower()
+            if any(re.search(rf"\b{re.escape(tok)}\b", loc_l) for tok in broad_tokens):
+                return True
+            if any(re.search(rf"\b{re.escape(c)}\b", loc_l) for c in allowed_countries):
+                return True
+        return False
 
     def _parse_item(self, item: dict, search_profile: SearchProfile) -> Optional[JobPosting]:
         try:
@@ -69,16 +105,15 @@ class HimalayasFetcher(BaseJobFetcher):
             else:
                 company_slug = item.get("companySlug", "company")
                 direct_url = f"https://himalayas.app/companies/{company_slug}/jobs/{slug}"
-            location = item.get("locationRestrictions", ["Worldwide Remote"])
-            loc_str = ", ".join(location) if isinstance(location, list) and location else "Worldwide Remote"
+            location = item.get("locationRestrictions")
+            loc_list = [str(l).strip() for l in location if str(l).strip()] if isinstance(location, list) else []
+            loc_str = ", ".join(loc_list) if loc_list else "Worldwide Remote"
+
+            if not self._is_location_allowed(loc_list, search_profile):
+                return None
 
             raw_desc = item.get("description", "")
             cleaned_desc = clean_html(raw_desc)
-
-            # Проверяем исключенные регионы
-            if search_profile.excluded_regions:
-                if any(re.search(rf"\b{re.escape(reg.lower())}\b", loc_str.lower()) for reg in search_profile.excluded_regions):
-                    return None
 
             sal_min = item.get("minSalary")
             sal_max = item.get("maxSalary")

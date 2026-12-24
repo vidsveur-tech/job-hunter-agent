@@ -21,8 +21,8 @@ class ArbeitnowFetcher(BaseJobFetcher):
 
         try:
             async with self.get_client() as client:
-                # Читаем первые 2 страницы вакансий
-                for page in range(1, 3):
+                # Читаем первые 5 страниц вакансий
+                for page in range(1, 6):
                     response = await client.get(self.BASE_URL, params={"page": page})
                     if response.status_code != 200:
                         logger.warning(f"[{self.name}] Ошибка API (page {page}) {response.status_code}: {response.text}")

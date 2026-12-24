@@ -7,7 +7,8 @@ from src.fetchers.lever import LeverFetcher
 from src.fetchers.greenhouse import GreenhouseFetcher
 from src.fetchers.ashby import AshbyFetcher
 from src.fetchers.teamtailor import TeamtailorFetcher
-from src.models.config_models import SearchProfile
+from src.fetchers.workable import WorkableFetcher
+from src.models.config_models import ATSBoardConfig, SearchProfile
 
 
 def test_fetcher_configurations():
@@ -42,6 +43,10 @@ def test_fetcher_configurations():
     teamtailor = TeamtailorFetcher()
     assert teamtailor.is_configured is True
     assert teamtailor.is_free is True
+
+    workable = WorkableFetcher()
+    assert workable.is_configured is True
+    assert workable.is_free is True
 
 
 def test_hh_parser():
@@ -156,6 +161,32 @@ def test_lever_parser():
     assert job.direct_url == "https://jobs.lever.co/examplecorp/lever-12345/apply"
     assert job.is_remote is True
     assert "Playwright" in job.description_full
+    assert fetcher._extract_slug(ATSBoardConfig(slug="spotify")) == "spotify"
+    assert fetcher._extract_slug({"slug": "acme"}) == "acme"
+    assert fetcher._extract_slug(" plain ") == "plain"
+
+
+def test_miro_parser():
+    fetcher = MiroFetcher()
+    profile = SearchProfile()
+    raw_item = {
+        "id": 8690732002,
+        "title": "Senior QA Automation Engineer",
+        "absolute_url": "https://job-boards.greenhouse.io/realtimeboardglobal/jobs/8690732002",
+        "location": {"name": "Remote, EMEA"},
+        "content": "<p>Build automated end-to-end tests with Playwright.</p>",
+        "updated_at": "2026-12-01T10:00:00Z",
+    }
+
+    job = fetcher._parse_item(raw_item, profile)
+    assert job is not None
+    assert job.external_id == "8690732002"
+    assert job.company == "Miro"
+    assert job.is_remote is True
+    assert "Playwright" in job.description_full
+
+    onsite_item = dict(raw_item, location={"name": "Amsterdam"})
+    assert fetcher._parse_item(onsite_item, profile) is None
 
 
 def test_greenhouse_parser():
@@ -280,3 +311,45 @@ def test_teamtailor_parser():
     assert "Engineering" in job.description_full
     assert job.custom_notes == note
     assert fetcher._build_rss_url("https://miracare.na.teamtailor.com/jobs") == "https://miracare.na.teamtailor.com/jobs.rss"
+
+
+def test_workable_parser():
+    fetcher = WorkableFetcher()
+    profile = SearchProfile()
+    raw_item = {
+        "title": "Senior SDET (Software Development Engineer in Test) - Asian Timezones",
+        "remote": True,
+        "workplace": "remote",
+        "locations": [
+            {"city": "Taipei", "country": "Taiwan"},
+            {"city": "Hong Kong", "country": "Hong Kong"},
+            {"city": "", "country": "Singapore"},
+        ],
+        "description": "<p>Build Python and Playwright automation frameworks from scratch.</p>",
+        "requirements": "<p>5+ years in QA/test automation engineering.</p>",
+        "published": "2026-02-12T00:00:00.000Z",
+    }
+
+    note = "Таймзона UTC+8 (Азия) — отслеживать к переезду в Таиланд"
+    job = fetcher._parse_item(
+        raw_item,
+        "hermeneutic",
+        profile,
+        company_override="hermeneutic Investments",
+        domain="crypto",
+        notes=note,
+        shortcode_override="F9A3CB9BFD",
+    )
+    assert job is not None
+    assert job.external_id == "F9A3CB9BFD"
+    assert job.source == "Workable (hermeneutic)"
+    assert job.company == "hermeneutic Investments"
+    assert job.is_remote is True
+    assert "Singapore" in job.location
+    assert job.direct_url == "https://apply.workable.com/hermeneutic/j/F9A3CB9BFD/"
+    assert "Playwright" in job.description_full
+    assert job.custom_notes == note
+
+    # Non-remote filtered out when remote_only=True
+    onsite_item = dict(raw_item, remote=False, workplace="onsite")
+    assert fetcher._parse_item(onsite_item, "hermeneutic", profile, shortcode_override="ABC") is None

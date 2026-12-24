@@ -1,7 +1,6 @@
 import logging
 import re
-from typing import List, Optional
-from bs4 import BeautifulSoup
+from typing import Any, Dict, List, Optional
 
 from src.fetchers.base import BaseJobFetcher, clean_html
 from src.models.config_models import SearchProfile
@@ -11,87 +10,81 @@ logger = logging.getLogger("job_hunter.fetchers.miro")
 
 
 class MiroFetcher(BaseJobFetcher):
-    """Сборщик вакансий карьерного портала Miro (miro.com/careers/open-positions/)."""
+    """Сборщик вакансий Miro через публичный Greenhouse API (realtimeboardglobal)."""
 
-    BASE_URL = "https://miro.com"
-    POSITIONS_URL = "https://miro.com/careers/open-positions/"
+    BOARD_SLUG = "realtimeboardglobal"
+    API_URL = f"https://boards-api.greenhouse.io/v1/boards/{BOARD_SLUG}/jobs"
 
     def __init__(self):
-        super().__init__(name="Miro (miro.com/careers)", is_free=True)
+        super().__init__(name="Miro (Greenhouse)", is_free=True)
 
     async def fetch(self, search_profile: SearchProfile) -> List[JobPosting]:
         jobs: List[JobPosting] = []
-        seen_ids = set()
 
         try:
             async with self.get_client() as client:
-                # Обходим первые 5 страниц (у Miro обычно 4-5 страниц со всеми открытыми позициями компании)
-                for page in range(1, 6):
-                    url = f"{self.POSITIONS_URL}?page={page}"
-                    response = await client.get(url)
-                    if response.status_code != 200:
-                        logger.warning(f"[{self.name}] Ошибка при запросе страницы {page}: {response.status_code}")
-                        break
+                response = await client.get(self.API_URL, params={"content": "true"})
+                if response.status_code != 200:
+                    logger.warning(f"[{self.name}] Ошибка API {response.status_code}: {response.text[:150]}")
+                    return []
 
-                    soup = BeautifulSoup(response.text, "html.parser")
-                    # Ищем карточки вакансий
-                    vacancy_links = soup.find_all("a", href=re.compile(r"/careers/vacancy/\d+/"))
-                    if not vacancy_links:
-                        # Если ссылок с таким паттерном нет, пробуем искать все элементы с vacancy в href
-                        vacancy_links = soup.find_all("a", href=lambda h: h and "/vacancy/" in h)
+                data = response.json()
+                raw_jobs = data.get("jobs", [])
+                if not isinstance(raw_jobs, list):
+                    return []
 
-                    if not vacancy_links:
-                        break
-
-                    new_on_page = 0
-                    for a_tag in vacancy_links:
-                        href = a_tag.get("href", "")
-                        id_match = re.search(r"/vacancy/(\d+)/", href)
-                        external_id = id_match.group(1) if id_match else href
-                        if external_id in seen_ids:
-                            continue
-
-                        seen_ids.add(external_id)
-                        new_on_page += 1
-
-                        # Извлекаем заголовок и отдел
-                        title_el = a_tag.find(["h3", "h4", "div", "span"], class_=re.compile(r"position|title", re.I)) or a_tag.find(["h3", "h4"])
-                        title = title_el.get_text(strip=True) if title_el else a_tag.get_text(separator=" ", strip=True)
-
-                        dept_el = a_tag.find(["p", "span", "div"], class_=re.compile(r"location|dept|department", re.I)) or a_tag.find("p")
-                        card_meta = dept_el.get_text(" ", strip=True) if dept_el else ""
-                        full_card_text = a_tag.get_text(" ", strip=True)
-
-                        is_remote = bool(re.search(r"\b(?:remote|anywhere|distributed|work from home)\b", full_card_text, re.I))
-                        if search_profile.work_format.remote_only and not is_remote:
-                            continue
-
-                        location_str = card_meta if card_meta else ("Europe / Remote" if is_remote else "Amsterdam")
-                        direct_url = f"{self.BASE_URL}{href}" if href.startswith("/") else href
-
-                        job = JobPosting(
-                            external_id=str(external_id),
-                            source="Miro",
-                            title=title,
-                            company="Miro",
-                            location=location_str,
-                            is_remote=is_remote,
-                            direct_url=direct_url,
-                            salary=SalaryInfo(raw="По договоренности (Miro)"),
-                            description_summary=[
-                                f"Локация / Департамент: {location_str}",
-                                "Открытая позиция в компании Miro.",
-                                "Подробности и подача резюме доступны по прямой ссылке.",
-                            ],
-                            description_full=f"Позиция: {title}\nКомпания: Miro\nДетали: {location_str}\nПодробности и отклик: {direct_url}",
-                        )
+                for item in raw_jobs:
+                    job = self._parse_item(item, search_profile)
+                    if job:
                         jobs.append(job)
-
-                    if new_on_page == 0:
-                        break
 
         except Exception as e:
             logger.error(f"[{self.name}] Ошибка при сборе вакансий Miro: {e}", exc_info=True)
 
         logger.info(f"[{self.name}] Собрано вакансий: {len(jobs)}")
         return jobs
+
+    def _parse_item(self, item: Dict[str, Any], search_profile: SearchProfile) -> Optional[JobPosting]:
+        title = (item.get("title") or "").strip()
+        if not title:
+            return None
+
+        title_lower = title.lower()
+        keywords = search_profile.keywords.mandatory_any or ["qa", "quality assurance", "test", "automation"]
+        if not any(re.search(rf"\b{re.escape(kw.lower())}\b", title_lower) for kw in keywords):
+            return None
+
+        loc_obj = item.get("location") or {}
+        location_str = (loc_obj.get("name") or "").strip() if isinstance(loc_obj, dict) else str(loc_obj).strip()
+        is_remote = bool(
+            re.search(r"\b(?:remote|anywhere|distributed|work from home)\b", f"{title} {location_str}", re.I)
+        )
+        if search_profile.work_format.remote_only and not is_remote:
+            return None
+
+        if search_profile.excluded_regions and location_str:
+            loc_lower = location_str.lower()
+            if any(re.search(rf"\b{re.escape(reg.lower())}\b", loc_lower) for reg in search_profile.excluded_regions):
+                return None
+
+        external_id = str(item.get("id", ""))
+        direct_url = item.get("absolute_url") or f"https://job-boards.greenhouse.io/{self.BOARD_SLUG}/jobs/{external_id}"
+        cleaned_desc = clean_html(item.get("content") or "")
+        desc_lines = [l for l in cleaned_desc.split("\n") if len(l) > 30]
+        summary = desc_lines[:3] if desc_lines else [f"Локация: {location_str or 'Не указана'}"]
+        updated_at = item.get("updated_at")
+
+        return JobPosting(
+            external_id=external_id,
+            source="Miro",
+            title=title,
+            company="Miro",
+            location=location_str or ("Remote" if is_remote else "Amsterdam"),
+            is_remote=is_remote,
+            direct_url=direct_url,
+            salary=SalaryInfo(raw="По договоренности (Miro)"),
+            description_summary=summary,
+            description_full=cleaned_desc,
+            published_at=updated_at,
+            updated_at=updated_at,
+        )

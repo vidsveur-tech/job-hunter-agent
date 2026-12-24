@@ -22,7 +22,7 @@ class JobicyFetcher(BaseJobFetcher):
         try:
             async with self.get_client() as client:
                 # Запрашиваем вакансии по релевантным тегам
-                for tag in ["testing", "dev", "engineering", "automation"]:
+                for tag in ["qa", "testing", "dev", "engineering", "automation"]:
                     params = {"count": 50, "tag": tag}
                     response = await client.get(self.BASE_URL, params=params)
                     if response.status_code != 200:

@@ -87,6 +87,7 @@ class ATSConfig(BaseModel):
     greenhouse: List[Union[str, ATSBoardConfig]] = Field(default_factory=list)
     ashby: List[Union[str, ATSBoardConfig]] = Field(default_factory=list)
     teamtailor: List[Union[str, ATSBoardConfig]] = Field(default_factory=list)
+    workable: List[Union[str, ATSBoardConfig]] = Field(default_factory=list)
 
 
 class SearchProfile(BaseModel):
