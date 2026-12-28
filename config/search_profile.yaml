@@ -1,11 +1,21 @@
 search_profile:
+  # Максимальный возраст вакансии по published_at (в днях); без даты — не отсеивается
+  max_age_days: 14
+
   # Ключевые слова для должности
   keywords:
     mandatory_any: # Обязательно должно присутствовать хотя бы одно
       - "QA"
       - "Quality Assurance"
+      - "Quality Engineer"
+      - "SQA"
+      - "Software Engineer in Test"
       - "Тестировщик"
+      - "Автотестировщик"
+      - "Инженер по тестированию"
+      - "Автоматизатор тестирования"
       - "Test Engineer"
+      - "Testing Engineer"
       - "Test Automation"
       - "Test Development"
       - "AQA"
@@ -247,18 +257,21 @@ search_profile:
       - "Unpaid"
       - "Intern"
       - "Стажер"
+      - "Стажёр"
       - "Lead"
       - "Лид"
       - "Team Lead"
+      - "Teamlead"
+      - "Тимлид"
       - "Head of QA"
       - "Director"
-      - "Mobile"
+      - "Principal"
+      - "Staff"
       - "iOS"
       - "Android"
       - "Console"
       - "Консоль*"
       - "Performance*"
-      - "Performance"
       - "Нагрузочн*"
       - "Load Testing"
       - "Load Tester"
@@ -359,8 +372,8 @@ search_profile:
     rates_to_rub:
       RUB: 1.0
       RUR: 1.0
-      USD: 92.0
-      EUR: 100.0
+      USD: 82.0
+      EUR: 88.0
       KZT: 0.19
       BYN: 28.0
       GEL: 34.0
@@ -455,9 +468,10 @@ search_profile:
       - name: "Easygo (Stake.com)"
         slug: "easygo"
         domain: "crypto_igaming"
-      - name: "Kaizen Gaming"
-        slug: "kaizengaming"
-        domain: "igaming"
+      # Отключено 2026-12-28: Greenhouse вернул HTTP 404 (устаревший slug / смена ATS)
+      # - name: "Kaizen Gaming"
+      #   slug: "kaizengaming"
+      #   domain: "igaming"
       - name: "Nebius"
         slug: "nebius"
       - name: "FxPro"
@@ -508,4 +522,8 @@ search_profile:
       - name: "payabl."
         slug: "payabl"
         domain: "fintech"
+    recruitee:
+      - name: "Hard Rock Digital"
+        slug: "hardrockdigital"
+        domain: "igaming"
 

@@ -8,6 +8,7 @@ from src.fetchers.greenhouse import GreenhouseFetcher
 from src.fetchers.ashby import AshbyFetcher
 from src.fetchers.teamtailor import TeamtailorFetcher
 from src.fetchers.workable import WorkableFetcher
+from src.fetchers.recruitee import RecruiteeFetcher
 from src.models.config_models import ATSBoardConfig, SearchProfile
 
 
@@ -47,6 +48,10 @@ def test_fetcher_configurations():
     workable = WorkableFetcher()
     assert workable.is_configured is True
     assert workable.is_free is True
+
+    recruitee = RecruiteeFetcher()
+    assert recruitee.is_configured is True
+    assert recruitee.is_free is True
 
 
 def test_hh_parser():
@@ -353,3 +358,43 @@ def test_workable_parser():
     # Non-remote filtered out when remote_only=True
     onsite_item = dict(raw_item, remote=False, workplace="onsite")
     assert fetcher._parse_item(onsite_item, "hermeneutic", profile, shortcode_override="ABC") is None
+
+
+def test_recruitee_parser():
+    fetcher = RecruiteeFetcher()
+    profile = SearchProfile(excluded_regions=["United States"])
+    raw_item = {
+        "id": 2822000,
+        "slug": "qa-automation-engineer-quantitative-sports",
+        "title": "QA Automation Engineer - Quantitative Sports",
+        "remote": True,
+        "location": "Remote job",
+        "country": "United Kingdom",
+        "careers_url": "https://hardrockdigital.recruitee.com/o/qa-automation-engineer-quantitative-sports",
+        "description": "<p>Build automated testing suites for UI, functional, and API layers.</p>",
+        "requirements": "<p>5-8 years of experience as an SDET. SQL or Python is a plus.</p>",
+        "published_at": "2026-11-10 09:52:18 UTC",
+    }
+
+    job = fetcher._parse_item(
+        raw_item,
+        "hardrockdigital",
+        profile,
+        company_override="Hard Rock Digital",
+        domain="igaming",
+    )
+    assert job is not None
+    assert job.external_id == "2822000"
+    assert job.source == "Recruitee (hardrockdigital)"
+    assert job.company == "Hard Rock Digital"
+    assert job.is_remote is True
+    assert job.location == "United Kingdom (Remote)"
+    assert job.direct_url == "https://hardrockdigital.recruitee.com/o/qa-automation-engineer-quantitative-sports"
+    assert job.domain == "igaming"
+    assert "Python" in job.description_full
+
+    us_item = dict(raw_item, id=2861174, country="United States")
+    assert fetcher._parse_item(us_item, "hardrockdigital", profile) is None
+
+    onsite_item = dict(raw_item, remote=False, location="Hollywood, FL", country="United States")
+    assert fetcher._parse_item(onsite_item, "hardrockdigital", profile) is None

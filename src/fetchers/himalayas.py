@@ -13,7 +13,7 @@ logger = logging.getLogger("job_hunter.fetchers.himalayas")
 class HimalayasFetcher(BaseJobFetcher):
     BASE_URL = "https://himalayas.app/jobs/api"
     SEARCH_URL = "https://himalayas.app/jobs/api/search"
-    SEARCH_QUERIES = ("qa", "qa automation", "sdet", "test automation", "playwright")
+    SEARCH_QUERIES = ("qa", "qa automation", "sdet", "test automation", "playwright", "software tester")
     MAX_PAGES = 3
 
     def __init__(self):

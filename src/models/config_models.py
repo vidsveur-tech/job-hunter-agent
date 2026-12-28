@@ -88,6 +88,7 @@ class ATSConfig(BaseModel):
     ashby: List[Union[str, ATSBoardConfig]] = Field(default_factory=list)
     teamtailor: List[Union[str, ATSBoardConfig]] = Field(default_factory=list)
     workable: List[Union[str, ATSBoardConfig]] = Field(default_factory=list)
+    recruitee: List[Union[str, ATSBoardConfig]] = Field(default_factory=list)
 
 
 class SearchProfile(BaseModel):
@@ -104,6 +105,7 @@ class SearchProfile(BaseModel):
     grades_filter: GradesFilterConfig = Field(default_factory=GradesFilterConfig)
     scoring_rules: ScoringRulesConfig = Field(default_factory=ScoringRulesConfig)
     ats: ATSConfig = Field(default_factory=ATSConfig)
+    max_age_days: Optional[int] = 30
 
 
 class SearchProfileConfig(BaseModel):

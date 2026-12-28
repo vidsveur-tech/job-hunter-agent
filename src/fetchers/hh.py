@@ -78,9 +78,12 @@ class HeadHunterFetcher(BaseJobFetcher):
         logger.info(f"[{self.name}] Найдено вакансий (web): {len(jobs)}")
         return jobs
 
+    # Короткий запрос для поиска на HH (чтобы не раздувать OR-выражение)
+    HH_SEARCH_KEYWORDS = ["QA", "AQA", "SDET", "Тестировщик", "Автотестировщик", "Инженер по тестированию"]
+
     async def _fetch_via_api(self, search_profile: SearchProfile) -> List[JobPosting]:
         jobs: List[JobPosting] = []
-        keywords = search_profile.keywords.mandatory_any or ["QA", "Тестировщик", "AQA"]
+        keywords = self.HH_SEARCH_KEYWORDS
         search_query = " OR ".join(f'"{kw}"' if " " in kw else kw for kw in keywords)
 
         headers = {
@@ -115,8 +118,8 @@ class HeadHunterFetcher(BaseJobFetcher):
 
     async def _fetch_via_web(self, search_profile: SearchProfile) -> List[JobPosting]:
         jobs: List[JobPosting] = []
-        keywords = search_profile.keywords.mandatory_any or ["QA", "Тестировщик", "AQA"]
-        search_query = " OR ".join(keywords)
+        keywords = self.HH_SEARCH_KEYWORDS
+        search_query = " OR ".join(f'"{kw}"' if " " in kw else kw for kw in keywords)
 
         params = {
             "text": search_query,

@@ -1,11 +1,11 @@
 # AGENT.md: Job Hunter & QA Career Assistant
 
 > **Связанные документы проекта:**
-> * Документация проекта и гайд: [README.md](file:///Users/vsu/job_search/README.md)
-> * Резюме кандидата: [config/user_resume.md](file:///Users/vsu/job_search/config/user_resume.md)
-> * Профиль поиска (SSOT): [config/search_profile.yaml](file:///Users/vsu/job_search/config/search_profile.yaml)
-> * Активный трекер вакансий (без отказов/пропусков): [job_tracker.md](file:///Users/vsu/job_search/job_tracker.md)
-> * Архив вакансий (отказы и пропуски): [data/job_tracker_archive.md](file:///Users/vsu/job_search/data/job_tracker_archive.md)
+> * Документация проекта и гайд: [README.md](file:///Users/vsu/PersonalProjects/job_search/README.md)
+> * Резюме кандидата: [config/user_resume.md](file:///Users/vsu/PersonalProjects/job_search/config/user_resume.md)
+> * Профиль поиска (SSOT): [config/search_profile.yaml](file:///Users/vsu/PersonalProjects/job_search/config/search_profile.yaml)
+> * Активный трекер вакансий (без отказов/пропусков): [job_tracker.md](file:///Users/vsu/PersonalProjects/job_search/job_tracker.md)
+> * Архив вакансий (отказы и пропуски): [data/job_tracker_archive.md](file:///Users/vsu/PersonalProjects/job_search/data/job_tracker_archive.md)
 
 ---
 
@@ -16,31 +16,32 @@
 ---
 
 ## 2. Ключевые области поиска и специализация
-* **Профиль:** QA Engineer, QA Automation (Python), QA Lead, QA Architect.
+* **Профиль:** QA Engineer (manual+auto и full automation), QA Automation (Python), QA Lead, QA Architect.
 * **Формат:** Строго **Remote (Удаленно)**. Исключать Hybrid и Onsite (если явно не указано обратное в `search_profile.yaml`).
 * **Языки:** Русский (RU) и Английский (EN).
-* **Целевые регионы:**
-  * **Центральная Азия / СНГ:** Казахстан, Узбекистан и др. (HeadHunter API / `area=40`, EPAM Careers API, JetBrains Careers).
-  * **Прямые ATS работодателей:** Lever Postings API, Greenhouse Job Board API, Ashby Public Job Board API, Teamtailor ATS RSS (опрос по списку компаний из `ats` в `search_profile.yaml`; приватные контакты HR подмешиваются из `config/company_contacts.local.yaml`).
-  * **Точечный поиск по компаниям (Targeted Search):** JetBrains (`jetbrains.com/careers`), EPAM Systems (`careers.epam.com`), Miro (`miro.com/careers/open-positions/`).
-  * **Remote-борды:** Jobicy (`jobicy.com`), Himalayas (`himalayas.app`), RemoteOK (`remoteok.com`), Arbeitnow (`arbeitnow.com`).
+* **Источники (19):**
+  * **Бесплатные (14):** `hh` (web-фолбэк / `HH_ACCESS_TOKEN`), `EPAM`, `Miro`, `JetBrains`, прямые ATS (`Lever`, `Greenhouse`, `Ashby`, `Teamtailor`, `Workable`, `Recruitee`), remote-борды (`Jobicy`, `Himalayas`, `RemoteOK`, `Arbeitnow`).
+  * **По API-ключам (5):** `Adzuna`, `Jooble` (без US), и 3 RapidAPI-источника по **1 req/день (30/мес)** без US (`JSearch`, `Active Jobs DB`, `LinkedIn Jobs`).
+  * Приватные контакты HR подмешиваются из `config/company_contacts.local.yaml`.
 
 ---
 
 ## 3. Правила фильтрации и скоринга вакансий
 
 > [!IMPORTANT]
-> Все актуальные списки ключевых слов, регионов, стека технологий и черных списков берутся **динамически** из конфигурации [config/search_profile.yaml](file:///Users/vsu/job_search/config/search_profile.yaml) (Single Source of Truth). Агент не должен использовать устаревшие фиксированные списки, если они изменены пользователем в конфигурационном файле.
+> Все актуальные списки ключевых слов, регионов, стека технологий и черных списков берутся **динамически** из конфигурации [config/search_profile.yaml](file:///Users/vsu/PersonalProjects/job_search/config/search_profile.yaml) (Single Source of Truth). Агент не должен использовать устаревшие фиксированные списки, если они изменены пользователем в конфигурационном файле.
 
 ### А. Обязательные ключевые слова (Mandatory Match)
-Заголовок вакансии должен содержать хотя бы одно обязательное слово из секции `keywords.mandatory_any` (например, `QA`, `Quality Assurance`, `Тестировщик`, `Test Engineer`, `AQA`). Если ни одно из обязательных слов не найдено — вакансия отбрасывается.
+Заголовок вакансии должен содержать хотя бы одно обязательное слово из секции `keywords.mandatory_any` (16 терминов, в т.ч. `QA`, `Quality Assurance`, `Quality Engineer`, `SQA`, `Software Engineer in Test`, `Тестировщик`, `Автотестировщик`, `Инженер по тестированию`, `Test Engineer`, `AQA`, `SDET`). Если ни одно из обязательных слов не найдено — вакансия отбрасывается. В `hh.py` для API/web-запросов используется отдельный короткий список `HH_SEARCH_KEYWORDS`.
 
 ### Б. Дополнительные модификаторы ролей
 Слова из `keywords.role_modifiers` используются для дополнительного уточнения специализации и грейда (`automation`, `lead`, `senior`, `architect` и др.).
 
-### В. Черный список (Blacklist & Stop-words)
-* Автоматически отсеивать компании из `blacklist.companies`.
-* Исключать вакансии со стоп-словами в заголовке из `blacklist.stop_words_in_title`.
+### В. Черный список, свежесть, авто-архив и офф. ссылки
+* Автоматически отсеивать компании из `blacklist.companies`, стоп-слова в заголовке/описании (в т.ч. `Lead`/`Teamlead`/`Тимлид`/`Principal`/`Staff`), США/РФ (кроме РФ-вакансий с явным разрешением работы из-за границы `RUSSIA_ABROAD_ALLOWED_PATTERNS`, например «из любой точки мира», и без запрета `только рф`), `UTC-` таймзоны (ослаблены `|team` и голый `latin america`), `Junior/Intern/Стажер/Стажёр`, языки без `Python`, ЗП ниже `150 000 ₽` (курсы `USD: 82`, `EUR: 88`; без ЗП — оставлять) и устаревшие вакансии (`max_age_days: 14`, записи без даты пропускаются).
+* `Mobile` в заголовке не блокируется жёстко, а получает штраф `−10` баллов в `score_job`.
+* Во время `main.py run` (и отдельно через `main.py check-links`) активные вакансии (`new`, `bookmarked`, `postponed`) проверяются на `404/410` и RU/EN маркеры закрытия; закрытые на источнике автоматически переводятся в `archived`.
+* **Прямые ссылки на офф. сайты (обязательный шаг в `main.py run`, отдельно `main.py find-official-links`):** `official_link_finder.py` + `aggregator_apply_parser.py` заполняют `source_url`, `official_url`, `official_url_status` (`is_direct` / `verified` / `not_found` / `unchecked`) по каскаду (whitelist → парсер агрегатора с `SPAM_HOST_DOMAINS` → подбор ATS по латинскому slug без СНГ юр. форм → DuckDuckGo HTML fallback без обхода CAPTCHA → верификация). Если ссылка не найдена (`not_found`), вакансия **не удаляется и не архивируется**.
 
 ### Г. Расчет Match Score (0–100%)
 * **Primary Skills (вес 70%):** Совпадения по ключевому стеку из `skills.primary`.
@@ -62,7 +63,7 @@
 3. **Обновления только через скрипты:**  
    Не переписывать Markdown-трекер вручную через LLM-инструменты! Всегда вызывать `.venv/bin/python main.py digest` (отрабатывает за 3 секунды).
 4. **Резервное копирование и чистота корня:**  
-   Бекапы сохраняются строго в `data/backup/` с авто-ротацией (последние 10 копий). В корне проекта не плодить `.bak` файлы и устаревшие дайджесты; единая актуальная HTML-версия всегда сохраняется в `digest.html`.
+   Бекапы сохраняются строго в `data/backup/` с авто-ротацией (последние 10 копий). В корне проекта не плодить `.bak` файлы и устаревшие дайджесты; единая актуальная табличная HTML-версия с кнопками «Откликнуться напрямую» и «Источник» всегда сохраняется в `digest.html`.
 
 ---
 

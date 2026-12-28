@@ -24,9 +24,9 @@
 
 ## 📋 Таблица вакансий
 
-| Статус | Match | Вакансия | Компания | Регион / Локация | Зарплата | ID | Заметки | Где отправлен отклик |
-| :---: | :---: | :--- | :--- | :--- | :--- | :---: | :--- | :--- |
-{% for job in jobs %}| {{ job.status.icon }} | **{{ job.match_score }}%** | [{{ job.title }}]({{ job.direct_url }}) | {{ job.company }} | {{ job.region_label }} ({{ job.location }}) | {{ job.salary.display() }} | `id:{{ job.id }}` | {{ job.custom_notes }} | {{ job.applied_url }} |
+| Статус | Match | Вакансия | Компания | Регион / Локация | Зарплата | Ссылки / Статус ссылки | ID | Заметки | Где отправлен отклик |
+| :---: | :---: | :--- | :--- | :--- | :--- | :--- | :---: | :--- | :--- |
+{% for job in jobs %}{% set source_link = job.source_url or job.direct_url %}{% set official_status = job.official_url_status | default('unchecked') %}{% if official_status == 'is_direct' %}{% set status_badge = '🟢 прямая (ATS/сайт)' %}{% elif official_status == 'verified' %}{% set status_badge = '✅ проверена (найдена на офф. сайте)' %}{% elif official_status == 'not_found' %}{% set status_badge = '⚪ не найдена (отклик через источник)' %}{% else %}{% set status_badge = '⏳ не проверялась' %}{% endif %}| {{ job.status.icon }} | **{{ job.match_score }}%** | [{{ job.title }}]({{ job.official_url or source_link }}) | {{ job.company }} | {{ job.region_label }} ({{ job.location }}) | {{ job.salary.display() }} | {% if job.official_url %}[Откликнуться напрямую]({{ job.official_url }}) · {% endif %}[Источник]({{ source_link }}) · {{ status_badge }} | `id:{{ job.id }}` | {{ job.custom_notes }} | {{ job.applied_url }} |
 {% endfor %}
 
 ---
@@ -34,6 +34,9 @@
 ## 📌 Подробные карточки вакансий
 
 {% for job in jobs %}
+{% set source_link = job.source_url or job.direct_url %}
+{% set official_status = job.official_url_status | default('unchecked') %}
+{% if official_status == 'is_direct' %}{% set status_badge = 'прямая (ATS/сайт)' %}{% elif official_status == 'verified' %}{% set status_badge = 'проверена (найдена на офф. сайте)' %}{% elif official_status == 'not_found' %}{% set status_badge = 'не найдена (отклик через источник)' %}{% else %}{% set status_badge = 'не проверялась' %}{% endif %}
 ### {{ job.status.icon }} {{ job.title }} — {{ job.company }} (ID: `{{ job.id }}`)
 * **Источник:** {{ job.source }} | **Регион:** {{ job.region_label }}
 * **Локация:** {{ job.location }}{% if job.is_remote %} *(100% Remote)*{% endif %}
@@ -41,7 +44,11 @@
 * **Match Score:** **{{ job.match_score }}%**
 * **Совпавший стек:** `{{ job.matched_skills | join(', ') if job.matched_skills else '—' }}`
 * **Недостающие ключевые навыки:** `{{ job.missing_skills | join(', ') if job.missing_skills else '— (все ключевые навыки совпадают)' }}`
-* **Ссылка на вакансию:** [Перейти к вакансии ↗]({{ job.direct_url }})
+{% if job.official_url %}
+* **Откликнуться напрямую:** [Откликнуться напрямую ↗]({{ job.official_url }})
+{% endif %}
+* **Источник (ссылка):** [Источник ↗]({{ source_link }})
+* **Статус ссылки:** `{{ official_status }}` — {{ status_badge }}
 * **Дата публикации:** {{ job.published_at or 'Не указана' }}
 
 > **Краткая выжимка:**

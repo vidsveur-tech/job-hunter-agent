@@ -347,6 +347,29 @@ def test_scorer_ideal_region_bonus(sample_profile):
     assert scored_kz.match_score > scored_eu.match_score
 
 
+def test_us_state_mention_in_company_intro_not_blocked(sample_profile):
+    scorer = JobScorer(sample_profile)
+    job_uk = JobPosting(
+        external_id="hrd-2822000",
+        source="Recruitee (hardrockdigital)",
+        title="QA Automation Engineer - Quantitative Sports",
+        company="Hard Rock Digital",
+        location="United Kingdom (Remote)",
+        is_remote=True,
+        direct_url="https://hardrockdigital.recruitee.com/o/qa-automation-engineer-quantitative-sports",
+        description_full="Rooted in the Seminole Tribe of Florida. Build automated testing suites for UI and API layers using Python and SQL.",
+    )
+    is_blocked, reason = scorer.is_blacklisted(job_uk)
+    assert is_blocked is False, reason
+    assert scorer.score_job(job_uk).match_score > 0
+
+    job_fl_only = job_uk.model_copy(
+        update={"description_full": "Must be located in Florida to work on this role."}
+    )
+    is_blocked_fl, _ = scorer.is_blacklisted(job_fl_only)
+    assert is_blocked_fl is True
+
+
 def test_scorer_high_match(sample_profile):
     scorer = JobScorer(sample_profile)
     job = JobPosting(

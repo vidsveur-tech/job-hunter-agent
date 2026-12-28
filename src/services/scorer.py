@@ -148,15 +148,19 @@ class JobScorer:
     AMERICA_TIMEZONE_PATTERNS = [
         r"\b(?:only|based|located|reside|authorized|living|legal|candidates|remotely\s+within)\s+(?:in|to\s+work\s+in)?\s*(?:the\s+)?(?:contiguous\s+)?(?:us|usa|united states|canada|latam|latin america|north america|south america)\b",
         r"\b(?:us|usa|usc|canada|latam|latin america|north america|south america)\s+(?:only|citizens?|residents?|based)\b",
-        r"\b(?:est|pst|cst|mst|edt|pdt|cdt|mdt|pt|et|ct|mt)\s+(?:time\s*zone|timezone|hours|working\s*hours|team)\b",
+        # 2026-12-28: ослаблено (убран вариант '|team'), чтобы не резать глобальные компании с распределённой командой в PST/EST.
+        # Если пойдёт шум — вернуть '|team'.
+        r"\b(?:est|pst|cst|mst|edt|pdt|cdt|mdt|pt|et|ct|mt)\s+(?:time\s*zone|timezone|hours|working\s*hours)\b",
         r"\b(?:work|working)\s+in\s+(?:est|pst|cst|mst|edt|pdt|cdt|mdt)\b",
         r"\b(?:pacific|eastern|central|mountain)\s+(?:time|standard\s+time|daylight\s+time)\b",
         r"\baligned\s+with\s+(?:the\s+)?(?:pacific|eastern|central|mountain|us)\b",
         r"\b(?:within\s+us\s+eastern|us\s+eastern\s*\(?est\)?)\b",
-        r"\b(?:utc|gmt)\s*[-−]\s*[1-9]\b",
-        r"\b(?:tampa|florida|california|new york|texas)\b",
+        r"\b(?:utc|gmt)\s*[-−]\s*(?:1[0-2]|[1-9])\b",
+        r"\b(?:located|based|reside|living|remote|remotely|work|working|only|position|role|hiring)\s+(?:in|from|within)?\s*(?:tampa|florida|california|new york|texas|seattle|boston|austin|chicago|san francisco|miami|atlanta|denver)\b|\b(?:tampa|florida|california|new york|texas|seattle|boston|austin|chicago|san francisco|miami|atlanta|denver)\s+(?:only|based|residents?|office|remote)\b",
         r"\b(?:only\s+w2|w2\s+only|w2\s+contract|c2c)\b",
-        r"\b(?:latin\s*america|mexico\s+or\s+argentina)\b",
+        # 2026-12-28: ослаблено — убран голый r"\b(?:latin\s*america|mexico\s+or\s+argentina)\b",
+        # т.к. отсеивал глобальные вакансии, где LATAM просто упомянут в списке регионов компании.
+        # Ограничения 'latin america only/based/located' по-прежнему ловятся паттернами выше.
     ]
 
     # Паттерны офисной / гибридной работы и строгих локальных привязок при remote_only
@@ -169,15 +173,15 @@ class JobScorer:
         r"\bin\s+an\s+onsite\s+working\b",
         r"\bdesigned\s+as\s+['\"‘’]?(?:onsite|on-site|hybrid)\b",
         r"\b\d+\s+giorni\s+onsite\b",
-        r"\bon\s+site\b",
-        r"\bwork\s+from\s+(?:our|the|an?)\s+office\b",
+        r"(?<!no\s)(?<!not\s)(?<!optional\s)\bon\s+site\s+(?:only|role|position|work|days?|requirement|required|presence|team|office)\b",
+        r"(?<!option to )(?<!welcome to )(?<!optional )\bwork\s+from\s+(?:our|the|an?)\s+office\b",
         r"\bregular\s+work\s+from\s+office\b",
         r"\bworking\s+from\s+the\s+office\s+\d+",
         r"\b\d+\s*(?:-\s*\d+\s*)?days?\s+(?:per|a)\s+week\s+(?:in|at|from)\s+(?:the\s+|our\s+|an?\s+\w+\s+)?office\b",
         r"\bbased\s+at\s+our\s+office\b",
         r"\benvironmental\s+conditions:?\s+office\b",
         r"\bhybrid[- ]by[- ]design\b",
-        r"\bhybrid\s+(?:work\s+model|model|role|working|work\s+position)\b",
+        r"\bhybrid\s+(?:work\s+model|model|role|position|working|work\s+position)\b",
         r"\b(?:working\s+mode|working\s+model|work\s+mode|type\s+of\s+work)\s*:\s*hybrid\b",
         r"\bon\s+a\s+hybrid\s+basis\b",
         r"\bhybrid\s*[–—\-]\s*\d+\s*days?\b",
@@ -189,9 +193,9 @@ class JobScorer:
         r"\bpraca\s+hybrydowa\b",
         r"\blavoro\s+ibrido\b",
         r"\bpotential\s+remote\s+work\s+within\s+[a-zа-я]+\b",
-        r"\bremote(?:ly)?\s+within\s+(?:the\s+)?(?:contiguous\s+)?(?!taiwan|thailand|singapore|australia|new zealand)[a-zа-я]+\b",
-        r"\bopportunity\s+to\s+work\s+remotely\s+within\s+[a-zа-я]+\b",
-        r"\bwork\s+remotely\s+within\s+(?!taiwan|thailand|singapore|australia|new zealand)[a-zа-я]+\b",
+        r"\bremote(?:ly)?\s+within\s+(?:the\s+)?(?:contiguous\s+)?(?!taiwan|thailand|singapore|australia|new zealand|europe|eu|emea|apac|uk|united kingdom|kazakhstan|malaysia|philippines|hong kong)[a-zа-я]+\b",
+        r"\bopportunity\s+to\s+work\s+remotely\s+within\s+(?!taiwan|thailand|singapore|australia|new zealand|europe|eu|emea|apac|uk|united kingdom|kazakhstan|malaysia|philippines|hong kong)[a-zа-я]+\b",
+        r"\bwork\s+remotely\s+within\s+(?!taiwan|thailand|singapore|australia|new zealand|europe|eu|emea|apac|uk|united kingdom|kazakhstan|malaysia|philippines|hong kong)[a-zа-я]+\b",
         r"\bdv\s+cleared\b",
         r"\bsecurity\s+clearance\b",
         # Русские маркеры офиса / гибрида / территории работодателя
@@ -205,6 +209,8 @@ class JobScorer:
         r"\bтерритори[яи]\s+работодателя\b",
         r"\bформат(?:\s+работы)?\s*:\s*(?:офис|гибрид)\b",
         r"\bгибридн(?:ый|ом)\s+(?:формат|график|режим)\b",
+        r"\bтолько\s+гибрид\b",
+        r"\b\d+\s*дн\w*\s+(?:в\s+неделю\s+)?в\s+офисе\b",
     ]
 
     # Паттерны уличных/офисных адресов в поле location
@@ -227,6 +233,20 @@ class JobScorer:
         r"-spain--e[0-9a-f]+",
         r"/-in-remote,us",
         r"/-in-[a-z-]+,(?:ca|ny|tx|va|fl|il|wa|ma|nj|ga|nc|pa|oh|mi|co|az)\b",
+    ]
+
+    # Маркеры, разрешающие работу из-за границы для вакансий с локацией в РФ
+    RUSSIA_ABROAD_ALLOWED_PATTERNS = [
+        r"из\s+любой\s+точки\s+мира",
+        r"из\s+любой\s+страны",
+        r"по\s+всему\s+миру",
+        r"из[- ]за\s+(?:границы|рубежа)",
+        r"за\s+рубежом",
+        r"за\s+пределами\s+(?:рф|россии)",
+        r"\bвне\s+(?:рф|россии)\b",
+        r"\bworldwide\b",
+        r"\bwork\s+from\s+anywhere\b",
+        r"\banywhere\s+in\s+the\s+world\b",
     ]
 
     # Паттерны легаси/миграционных чужих стеков (например Gonkey / Java миграции)
@@ -350,6 +370,42 @@ class JobScorer:
 
         return False, ""
 
+    def _check_freshness(self, job: JobPosting) -> Tuple[bool, str]:
+        """Проверяет свежесть вакансии по published_at относительно profile.max_age_days."""
+        max_days = self.profile.max_age_days
+        if not max_days or max_days <= 0:
+            return False, ""
+        raw = job.published_at
+        if not raw or not str(raw).strip():
+            return False, ""
+
+        from datetime import datetime, timezone
+
+        s = str(raw).strip()
+        dt = None
+        if s.isdigit():
+            ts = int(s)
+            if ts > 1_000_000_000_000:
+                ts /= 1000
+            try:
+                dt = datetime.fromtimestamp(ts, tz=timezone.utc)
+            except (ValueError, OSError):
+                return False, ""
+        else:
+            if s.endswith("Z"):
+                s = s[:-1] + "+00:00"
+            try:
+                dt = datetime.fromisoformat(s)
+                if dt.tzinfo is None:
+                    dt = dt.replace(tzinfo=timezone.utc)
+            except ValueError:
+                return False, ""
+
+        age_days = (datetime.now(timezone.utc) - dt).days
+        if age_days > max_days:
+            return True, f"Вакансия устарела ({age_days} дн. > {max_days} дн.)"
+        return False, ""
+
     def _check_grade_level(self, job: JobPosting) -> Tuple[bool, str]:
         """
         Правило 5:
@@ -457,13 +513,22 @@ class JobScorer:
         # 4. Проверка исключенных регионов в локации, названии и описании
         reg_cat, _ = classify_region(job.location)
         excluded_lower = [r.lower() for r in self.profile.excluded_regions]
+        allow_russia_abroad = any(
+            re.search(pat, desc_lower) for pat in self.RUSSIA_ABROAD_ALLOWED_PATTERNS
+        )
 
-        # Если локация относится к России и Россия исключена профилем
-        if reg_cat == "russia" and any(r in excluded_lower for r in ("russia", "россия", "рф", "russian federation")):
+        # Если локация относится к России и Россия исключена профилем (если нет маркера работы из-за границы)
+        if (
+            reg_cat == "russia"
+            and not allow_russia_abroad
+            and any(r in excluded_lower for r in ("russia", "россия", "рф", "russian federation"))
+        ):
             return True, f"Исключенный регион: Россия / город РФ (локация: '{job.location}')"
 
         for ex_region in self.profile.excluded_regions:
             ex_reg_lower = ex_region.lower()
+            if allow_russia_abroad and classify_region(ex_reg_lower)[0] == "russia":
+                continue
             pattern = rf"\b{re.escape(ex_reg_lower)}\b"
             # 4.1 В локации или заголовке
             if re.search(pattern, loc_lower) or re.search(pattern, title_lower):
@@ -494,30 +559,30 @@ class JobScorer:
             if re.search(r"\b(?:hybrid|гибрид|on-?site)\b", title_lower):
                 return True, f"Гибридный или офисный формат в заголовке: '{job.title}'"
 
+            remote_confirm_patterns = [
+                r"\bremote\b(?!\s+(?:desktop|control|access|server|execution|code|device|repository))",
+                r"\bremotely\b",
+                r"\bудален\w*", r"\bудалён\w*", r"\bдистанционн\w*",
+                r"\bwork\s+from\s+home\b", r"\bwfh\b", r"\banywhere\b", r"\bteletrabajo\b",
+                r"\bhome[\s-]*(?:office|based)\b", r"\btélétravail\b", r"\bpraca\s+zdalna\b",
+                *self.RUSSIA_ABROAD_ALLOWED_PATTERNS,
+            ]
+            loc_has_remote_override = any(re.search(pat, loc_lower) for pat in remote_confirm_patterns) or allow_russia_abroad
+
             for loc_pat in self.OFFICE_LOCATION_PATTERNS:
-                if re.search(loc_pat, loc_lower) and "remote" not in loc_lower and "удален" not in loc_lower:
+                if re.search(loc_pat, loc_lower) and not loc_has_remote_override:
                     return True, f"Офисный адрес или гибрид в локации: '{job.location}'"
 
             for wf_pat in self.WORK_FORMAT_RESTRICTION_PATTERNS:
                 if re.search(wf_pat, desc_lower) or re.search(wf_pat, title_lower) or re.search(wf_pat, loc_lower):
                     return True, f"Не подходит формат работы (офис / гибрид / локальная привязка к стране)"
 
-            # Обязательное подтверждение удаленки: в названии, локации или тексте должно быть слово об удаленной работе
-            # Исключаем технические словосочетания вроде 'remote desktop', 'remote control', 'remote access'
-            remote_confirm_patterns = [
-                r"\bremote\b(?!\s+(?:desktop|control|access|server|execution|code|device|repository))",
-                r"\bremotely\b",
-                r"\bудален\w*", r"\bудалён\w*", r"\bдистанционн\w*",
-                r"\bwork\s+from\s+home\b", r"\bwfh\b", r"\banywhere\b", r"\bteletrabajo\b",
-                r"\bhome[\s-]*(?:office|based)\b", r"\btélétravail\b", r"\bpraca\s+zdalna\b"
-            ]
+            # Обязательное подтверждение удаленки для пустых описаний
+            # (для непустых — полагаемся на is_remote от источника, т.к. remote-only борды не всегда пишут 'remote' в тексте)
             full_content = f"{title_lower} {loc_lower} {desc_lower}"
             has_remote_sign = any(re.search(pat, full_content) for pat in remote_confirm_patterns)
-            # Если описание пустое (например, карточка HH без текста и без слова 'удаленно' в локации/заголовке) — отклоняем
             if not desc_lower.strip() and not has_remote_sign:
                 return True, "Пустое описание без подтверждения удаленного формата (remote / удаленка)"
-            if not has_remote_sign and not job.is_remote:
-                return True, "Нет явного указания на удаленный формат (remote / удаленка / wfh)"
 
         # 6.2 Проверка ссылок на исключенные регионы (US, Costa Rica, LATAM)
         direct_url_lower = (job.direct_url or "").lower()
@@ -544,6 +609,11 @@ class JobScorer:
         is_low_sal, sal_reason = self._check_salary_threshold(job)
         if is_low_sal:
             return True, sal_reason
+
+        # 10. Проверка свежести по published_at (без даты — не отсеивается)
+        is_stale, stale_reason = self._check_freshness(job)
+        if is_stale:
+            return True, stale_reason
 
         return False, ""
 
@@ -644,7 +714,10 @@ class JobScorer:
             scoring_rules = getattr(self.profile, "scoring_rules", None)
             crypto_igaming_bonus = getattr(scoring_rules, "crypto_igaming_bonus", 5) if scoring_rules else 5
 
-        # 8. Расчет составляющих скора
+        # 8. Штраф за Mobile в заголовке (не баним жестко, но понижаем в выдаче)
+        mobile_penalty = 10 if re.search(r"\bmobile\b", title_lower) else 0
+
+        # 9. Расчет составляющих скора
         primary_total = len(self.profile.skills.primary) or 1
         primary_score = (len(matched_primary) / primary_total) * 45.0  # макс 45 баллов
 
@@ -662,6 +735,7 @@ class JobScorer:
             + ai_bonus
             + timezone_bonus
             + crypto_igaming_bonus
+            - mobile_penalty
         )
         total_score = max(0, min(100, total_score))
 

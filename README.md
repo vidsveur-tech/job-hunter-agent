@@ -9,8 +9,19 @@
 Проект готов к работе в локальном окружении `.venv`:
 
 ```bash
-# 1. Запуск полного цикла: сбор со всех активных API, скоринг, сохранение в БД, бекап и обновление отчетов
+# 1. Запуск полного цикла: сбор с 19 источников, скоринг (включая свежесть <=14 дн.), авто-архивация закрытых ссылок, поиск прямых офф. ссылок и генерация отчетов
 .venv/bin/python main.py run
+
+# 1a. Быстрый запуск без проверки закрытых ссылок (поиск офф. ссылок остается обязательным)
+.venv/bin/python main.py run --skip-link-check
+
+# 1b. Отдельная проверка ссылок активных вакансий (new/bookmarked/postponed)
+.venv/bin/python main.py check-links --dry-run
+.venv/bin/python main.py check-links
+
+# 1c. Отдельный поиск прямых ссылок на офф. сайты / ATS работодателей
+.venv/bin/python main.py find-official-links --dry-run
+.venv/bin/python main.py find-official-links --force --no-web-search --concurrency 5
 
 # 2. Просмотр текущей статистики и воронки откликов
 .venv/bin/python main.py stats
@@ -32,39 +43,78 @@
 
 ## 🔍 Как работает поиск и фильтрация вакансий
 
-### 1. Источники данных и коннекторы (Fetchers)
-Система параллельно и асинхронно опрашивает открытые API и агрегаторы:
+### 1. Источники данных и коннекторы (Fetchers) — что режется на уровне API
 
-| Источник | API Эндпоинт | Регионы | Тип доступа |
-| :--- | :--- | :--- | :--- |
-| **Lever ATS** | `https://api.lever.co/v0/postings/{company_slug}?mode=json` | Настраиваемый список целевых компаний | Публичный REST API (бесплатно, прямая ссылка) |
-| **Greenhouse ATS** | `https://boards-api.greenhouse.io/v1/boards/{board_token}/jobs?content=true` | Настраиваемый список целевых компаний | Публичный REST API (бесплатно, прямая ссылка) |
-| **Ashby ATS** | `https://api.ashbyhq.com/posting-api/job-board/{company_slug}` | Настраиваемый список целевых компаний | Публичный Job Board API (бесплатно, прямая ссылка) |
-| **Teamtailor ATS** | `https://{host}/jobs.rss` | Настраиваемый список целевых компаний | Публичный RSS-фид (бесплатно, прямая ссылка) |
-| **Workable ATS** | `https://apply.workable.com/api/v3/accounts/{slug}/jobs` | Настраиваемый список целевых компаний | Публичный Job Board API (бесплатно, прямая ссылка) |
-| **JetBrains** | `https://resources.jetbrains.com/storage/greenhouse/greenhouse-data.json` | Европа, Remote | Открытый JSON Data Feed (бесплатно) |
-| **EPAM Systems** | `https://careers.epam.com/api/jobs/v2/search/careers-i18n` | Казахстан, СНГ, Европа, Global Remote | Официальный Careers REST API (бесплатно) |
-| **Miro** | `https://boards-api.greenhouse.io/v1/boards/realtimeboardglobal/jobs?content=true` | Европа, APAC, Global Remote | Публичный Greenhouse API (бесплатно) |
-| **HeadHunter** | `https://api.hh.ru/vacancies` | Казахстан (`area=40`), СНГ, Remote | REST API (`HH_ACCESS_TOKEN` в `.env`) |
-| **Jobicy** | `https://jobicy.com/api/v2/remote-jobs` | Global Remote | Публичный REST API (бесплатно) |
-| **Himalayas** | `https://himalayas.app/jobs/api` | Global Remote | Публичный REST API (бесплатно) |
-| **RemoteOK** | `https://remoteok.com/api` | Global Remote | Публичный JSON API (бесплатно) |
-| **Arbeitnow** | `https://www.arbeitnow.com/api/job-board-api` | Европа, Remote | Публичный REST API (бесплатно) |
+В память (`raw_jobs`) собираются все вакансии, прошедшие API-параметры и базовый фильтр внутри самого фетчера. В SQLite (`data/jobs.db`) попадают **только** вакансии, прошедшие `JobScorer` (`match_score > 0`).
 
-> 💡 **Приоритет прямых откликов:** Основной фокус — прямой сбор из ATS работодателей (Lever, Greenhouse, Ashby, Teamtailor, Workable) и карьерных порталов (EPAM, JetBrains, Miro), дополненный бесплатными remote-бордами (Jobicy, Himalayas, RemoteOK, Arbeitnow).
+| Источник | Эндпоинт | Что режется на уровне **API-запроса** | Что режется в **парсере фетчера** | Доступ / квота |
+| :--- | :--- | :--- | :--- | :--- |
+| **Lever ATS** | `api.lever.co/v0/postings/{slug}?mode=json` | Ничего (весь борд компании из `ats.lever`) | `mandatory_any`, `remote_only`, `excluded_regions` | Бесплатно |
+| **Greenhouse ATS** | `boards-api.greenhouse.io/v1/boards/{token}/jobs?content=true` | Ничего (весь борд компании из `ats.greenhouse`) | `mandatory_any`, `remote_only`, `excluded_regions` | Бесплатно |
+| **Ashby ATS** | `api.ashbyhq.com/posting-api/job-board/{slug}?includeCompensation=true` | Ничего (весь борд компании из `ats.ashby`) | `mandatory_any`, `remote_only`, `excluded_regions` | Бесплатно |
+| **Teamtailor ATS** | `https://{host}/jobs.rss` | Ничего (весь RSS-фид из `ats.teamtailor`) | `mandatory_any`, `remote_only`, `excluded_regions` | Бесплатно |
+| **Workable ATS** | `apply.workable.com/api/v3/accounts/{slug}/jobs` (+ `/v2/...` детали) | Ничего (весь борд из `ats.workable`) | `mandatory_any`, `remote_only`, `excluded_regions` | Бесплатно |
+| **Recruitee ATS** | `https://{slug}.recruitee.com/api/offers/` | Ничего (весь борд из `ats.recruitee`) | `mandatory_any`, `remote_only`, `excluded_regions` | Бесплатно |
+| **JetBrains** | `resources.jetbrains.com/storage/greenhouse/greenhouse-data.json` | Ничего (весь JSON-фид компании) | `mandatory_any`, `remote_only` (`remote`/`home`/`anywhere`) | Бесплатно |
+| **EPAM Systems** | `careers.epam.com/api/jobs/v2/search/careers-i18n` | `facets=vacancy_type=remote`, поиск `QA`, `Test Automation`, `Quality Assurance`, `SDET`, `size=50` | — (далее `scorer.py`) | Бесплатно |
+| **Miro** | `boards-api.greenhouse.io/v1/boards/realtimeboardglobal/jobs?content=true` | Ничего (весь борд Miro) | `mandatory_any`, `remote_only`, `excluded_regions` | Бесплатно |
+| **HeadHunter** | `api.hh.ru/vacancies` / web-поиск `hh.ru/search/vacancy` | В API/web: короткий список `HH_SEARCH_KEYWORDS` (6 слов), `schedule=remote` (если `remote_only`), `per_page=50` | — (далее `scorer.py`) | Бесплатно (web) / `HH_ACCESS_TOKEN` |
+| **Jobicy** | `jobicy.com/api/v2/remote-jobs` | Только remote-борд; `count=50`, теги `qa`, `testing`, `dev`, `engineering`, `automation` | `mandatory_any`, `excluded_regions` | Бесплатно |
+| **Himalayas** | `himalayas.app/jobs/api/search` | Только remote-борд; `q=...`, пагинация `page` | `mandatory_any`, фильтр допустимых локаций (`_is_location_allowed`) | Бесплатно |
+| **RemoteOK** | `remoteok.com/api` | Только remote-борд (весь JSON без параметров) | `mandatory_any`, `excluded_regions` | Бесплатно |
+| **Arbeitnow** | `www.arbeitnow.com/api/job-board-api` | `page=1..5` (без фильтров remote/QA на API) | `mandatory_any`, `remote_only` (`item["remote"]`) | Бесплатно |
+| **Adzuna** | `api.adzuna.com/v1/api/jobs/{country}/search/{page}` | Ротация стран по дням (`sg`, `au`, `nz`, `de`, `nl`, `at`, `es`, `it`, `fr`, `pl`), `what`: `QA Engineer` / `QA Automation`, `results_per_page=50`, `page=1..2` | Определение `is_remote` по тексту (далее `scorer.py`) | `ADZUNA_APP_ID` + `ADZUNA_APP_KEY` |
+| **JSearch (RapidAPI)** | `jsearch.p.rapidapi.com/search-v2` | Ротация по дням (`de`, `nl`, `pl`, `es`, `sg`, `gb`, `au`), `query="QA Engineer"`, `country={cc}` (**не `us`**), `num_pages=1`, `date_posted=week`, `work_from_home=true`, `employment_types=FULLTIME,CONTRACTOR` | — (далее `scorer.py`) | `RAPIDAPI_KEY` (1 req/день = **30/мес**) |
+| **Active Jobs DB (RapidAPI)** | `active-jobs-db.p.rapidapi.com/active-ats` | `time_frame=24h`, `limit=100`, `description_format=text`, `ai_work_arrangement=Remote OK,Remote Solely`, `organization_agency=exclude`, `title=QA OR "Quality Assurance" OR SDET OR "Test Automation" OR AQA`, `location_advanced=!'United States'` | — (далее `scorer.py`) | `RAPIDAPI_KEY` (1 req/день = **30/мес**) |
+| **LinkedIn Jobs (RapidAPI)** | `linkedin-job-search-api.p.rapidapi.com/active-jb` | То же, что Active Jobs DB + **`exclude_ats_duplicate=true`** (убирает дубли с `/active-ats`) | — (далее `scorer.py`) | `RAPIDAPI_KEY` (1 req/день = **30/мес**) |
+| **Jooble** | `jooble.org/api/{api_key}` | `keywords`: `QA`, `QA Engineer`, `SDET`, `Software Tester`; `location`: `Europe`, `United Kingdom`, `Germany`, `Spain`, `Poland`, `Singapore`, `Australia` (**без США**); `page=1` | Определение `is_remote` по тексту (далее `scorer.py`) | `JOOBLE_API_KEY` |
+
+> 💡 **Экономия квот:** все 3 RapidAPI-коннектора настроены строго на **1 запрос/день (30/мес)** и исключают США уже на стороне API.
 
 ---
 
-### 2. Скоринг и многоуровневая фильтрация
-Каждая найденная вакансия проходит конвейер валидации:
-1. **Mandatory Match (Обязательные слова):** Заголовок должен содержать хотя бы одно слово из `keywords.mandatory_any` (например, `QA`, `Quality Assurance`, `Тестировщик`, `Test Engineer`, `AQA`). Иначе вакансия отбрасывается.
-2. **Work Format:** Автоматический отсев вакансий без удаленного формата (`remote_only: true`).
-3. **Черный список и стоп-слова:** Мгновенный отсев компаний из `blacklist.companies` и стоп-слов в названии (`1C`, `Intern`, `Без оплаты`, `Gambling` и др.).
-4. **Расчет Match Score (0–100):**
-   * **Primary Skills (до 45 баллов):** Доля совпадений по ключевому стеку из `skills.primary`.
-   * **Secondary Skills (до 20 баллов):** Совпадения по доп. технологиям из `skills.secondary`.
-   * **Бонусы:** `role_score`, `automation_bonus`, `ai_bonus`, `timezone_bonus`, `crypto_igaming_bonus` (итог ограничивается диапазоном 0–100).
-   * Карточка вакансии автоматически формирует списки `matched_skills` (совпавшие) и `missing_skills` (требования вакансии, которых нет в первичном стеке).
+### 2. Все этапы отбора и скоринга (`src/services/scorer.py`)
+
+Каждая вакансия из `raw_jobs` сначала проходит **12 жёстких проверок** в `JobScorer.is_blacklisted()`. Если срабатывает любая — вакансия получает `match_score = 0` и **не попадает** в БД:
+
+1. **Чёрный список компаний** (`blacklist.companies`).
+2. **Обязательные ключевые слова в заголовке** (`keywords.mandatory_any`, 16 терминов: `QA`, `Quality Assurance`, `Quality Engineer`, `SQA`, `Software Engineer in Test`, `Тестировщик`, `Автотестировщик`, `Инженер по тестированию`, `Автоматизатор тестирования`, `Test Engineer`, `Testing Engineer`, `Test Automation`, `Test Development`, `AQA`, `SDET`, `tester`).
+3. **Стоп-слова в заголовке** (`blacklist.stop_words_in_title` — поддерживает `*`; включает `Teamlead`, `Тимлид`, `Principal`, `Staff`, `Стажёр`; `Mobile` вынесен в штраф `−10` баллов).
+4. **Исключённые регионы** (`excluded_regions`, включая РФ и США): проверяется в локации, заголовке и контексте описания (`only/based/located/reside/authorized/living/legal/citizens/residents/remote in|within <region>`). Для РФ действует исключение (`RUSSIA_ABROAD_ALLOWED_PATTERNS`): если в описании есть `из любой точки мира`, `из-за границы`, `worldwide` и т.п. (и нет запрета `только рф` / `на территории рф`) — вакансия пропускается.
+5. **Стоп-фразы в описании** (`blacklist.stop_words_in_description` — поддерживает `*`).
+6. **Таймзоны и ограничения Америки (`UTC-`)** (`AMERICA_TIMEZONE_PATTERNS`, если `timezones.strict_filter=true`; ослаблены 2026-12-28: убраны `|team` и голый `latin america`).
+7. **Формат работы (`work_format.remote_only=true`)**:
+   * `is_remote=False` от источника;
+   * `hybrid / гибрид / on-site` в заголовке;
+   * офисный адрес или гибрид в локации (`OFFICE_LOCATION_PATTERNS`, если нет маркеров удалёнки/работы из-за границы из общего `remote_confirm_patterns`);
+   * ограничения формата/резидентства в описании (`WORK_FORMAT_RESTRICTION_PATTERNS`: учтены `hybrid position`, защита `option to / welcome to / optional` перед `work from office`, целевые страны в `remote within`);
+   * пустое описание без явного подтверждения удалёнки (`remote`, `remotely`, `удален*`, `удалён*`, `wfh`, `anywhere`, `RUSSIA_ABROAD_ALLOWED_PATTERNS`).
+8. **Исключённые URL** (`EXCLUDED_URL_PATTERNS` — ссылки на агрегаторы/регионы США, Costa Rica, LATAM).
+9. **Непрофильный переходный стек** (`DISALLOWED_MIGRATION_PATTERNS`, например Java-миграции, Gonkey).
+10. **Грейд (`_check_grade_level`)**: отсев `Junior` / `Intern` / `Стажер` / `Стажёр`.
+11. **Языки разработки (`_check_disallowed_languages`)**: отсев вакансий на `Java`, `JavaScript`, `C#`, `Go`, `Kotlin` без `Python`.
+12. **Порог зарплаты (`_check_salary_threshold`)**: отсев ниже минимального порога (`150 000 ₽`, курсы `USD: 82`, `EUR: 88`); без указания ЗП — оставляются.
+13. **Свежесть по `published_at` (`_check_freshness`)**: отсев вакансий старше `max_age_days` (по умолчанию `14` дней; записи без даты не отсеиваются).
+
+**Авто-архивация закрытых на источнике:**
+* В конце `main.py run` (и отдельно через `main.py check-links`) проверяются ссылки **только активных** вакансий (`new`, `bookmarked`, `postponed`): `HTTP 404/410` или RU/EN маркеры закрытия → статус `archived` с заметкой `Закрыта на источнике (...)`. Ошибки `403/429/5xx` и сети пропускаются.
+
+**Поиск прямых ссылок на офф. сайты (`src/services/official_link_finder.py` + `aggregator_apply_parser.py`):**
+* **Обязательный шаг** в `main.py run` (и отдельно через `main.py find-official-links`) для активных вакансий (`new`, `bookmarked`, `postponed`).
+* Каскад: **whitelist прямых ATS/карьерных доменов** (0 запросов → `is_direct`) → **парсер страницы агрегатора** (`jobicy`, `himalayas`, `remoteok`, `arbeitnow`, generic + разворачивание редиректов и фильтр `SPAM_HOST_DOMAINS`) → **подбор ATS по slug компании** (Greenhouse, Lever, Ashby, Workable с кэшем; СНГ юр. формы вроде `ТОО`/`ООО` срезаются, не-латинские slug пропускаются) → **fallback DuckDuckGo HTML** (мягкий выход при `202`/CAPTCHA без обхода) → **верификация** через `check_job_link` (`verified`).
+* Вакансии со статусом `not_found` (или `is_closed_candidate` при проверке кандидата) **не удаляются и не архивируются** — остаются с откликом через `source_url`.
+
+**Расчет Match Score (0–100) для прошедших:**
+* **Primary Skills (до 45 баллов):** доля совпадений по `skills.primary`.
+* **Secondary Skills (до 20 баллов):** совпадения по `skills.secondary`.
+* **Бонусы и штрафы:** `role_score`, `automation_bonus`, `ai_bonus`, `timezone_bonus`, `crypto_igaming_bonus`, штраф `−10` за `Mobile` в заголовке (итог ограничивается диапазоном 0–100).
+* Автоматически формируются списки `matched_skills` и `missing_skills`.
+
+**Очистка БД и сохранение:**
+* `db.purge_blacklisted_jobs(scorer)` удаляет из SQLite старые записи, переставшие проходить текущие фильтры.
+* Дедупликация по каноническому хэшу `(company, title)` с сохранением ручных статусов и заметок.
+
+*(Пока не реализовано — в [ROADMAP.md](ROADMAP.md): аудит `WORK_FORMAT_RESTRICTION_PATTERNS` / `AMERICA_TIMEZONE_PATTERNS`, авто-архив пропавших из выдачи N прогонов подряд, `config/fit_checklist.md` и AI-скилл пост-проверки описаний.)*
 
 ---
 
@@ -78,7 +128,7 @@ ID = SHA256(f"{normalized(company)}::{normalized(title)}")[:16]
 
 ### Локальная база данных (`data/jobs.db`)
 Все вакансии индексируются в локальной SQLite базе данных. В ней хранятся:
-* Исходные метаданные, прямые кликабельные URL на вакансии (`direct_url`), зарплатные вилки.
+* Исходные метаданные, ссылка источника (`source_url`), прямая ссылка на офф. сайт/ATS (`official_url`), статус проверки ссылки (`official_url_status`: `is_direct` / `verified` / `not_found` / `unchecked`), обратная совместимость с `direct_url`, зарплатные вилки.
 * Выжимка обязанностей (`description_summary`) и полный текст описания.
 * Временные метки (`first_seen_at`, `published_at`, `updated_at`).
 * Статус вакансии и пользовательские заметки.
@@ -103,10 +153,11 @@ ID = SHA256(f"{normalized(company)}::{normalized(title)}")[:16]
 * `[🚫]` — Пропуск / Скрыть (автоматически перемещается в `data/job_tracker_archive.md`)
 
 ### 2. `digest.html` (Вечно актуальный веб-дайджест)
-Современный автономный веб-интерфейс для просмотра в браузере:
+Автономный веб-интерфейс с **табличным отображением** всех активных вакансий:
+* Колонки: статус, Match Score (%), вакансия/компания и стек, локация/формат, зарплата, источник и бейдж статуса ссылки (`is_direct` / `verified` / `not_found` / `unchecked`), действия.
+* Кнопка **«Откликнуться напрямую ↗»** (если найдена `official_url`) и вторичная ссылка **«Источник ↗»** (`source_url`).
 * **Интерактивная сортировка на лету:** по Match Score (%) и по дате обнаружения (сначала свежие).
 * **Фильтры и табы:** поиск, фильтрация по регионам (**Казахстан / СНГ**, **Европа**, **Азия**, **Австралия**, **Worldwide**), статусам и совпадению 70%+.
-* Бейджи стека технологий, уровня соответствия (Match Score) и даты добавления.
 * Встроенный генератор Cover Letter под стек кандидата.
 
 > 💡 **Как обновить HTML после правок в трекере:** выполните команду `.venv/bin/python main.py digest`. Она за 3 секунды считает статусы и заметки из `job_tracker.md`, обновит базу, разгрузит архив и перегенерирует `digest.html`.
@@ -134,8 +185,18 @@ ID = SHA256(f"{normalized(company)}::{normalized(title)}")[:16]
 При необходимости создайте файл `.env` на основе `.env.example`:
 
 ```ini
-# HeadHunter API Token (опционально)
+# HeadHunter API Token (опционально; без него работает web-поиск hh.ru)
 HH_ACCESS_TOKEN=your_hh_token
+
+# RapidAPI (один ключ на JSearch, Active Jobs DB и LinkedIn Job Search API)
+RAPIDAPI_KEY=your_rapidapi_key
+
+# Adzuna API
+ADZUNA_APP_ID=your_adzuna_app_id
+ADZUNA_APP_KEY=your_adzuna_app_key
+
+# Jooble API
+JOOBLE_API_KEY=your_jooble_api_key
 ```
 
 ---
@@ -163,6 +224,7 @@ job_search/
 │   │   ├── ashby.py            # Ashby Public Job Board API (опрос по company slug)
 │   │   ├── teamtailor.py       # Teamtailor ATS RSS-фид (/jobs.rss)
 │   │   ├── workable.py         # Workable Public Job Board API
+│   │   ├── recruitee.py        # Recruitee ATS API
 │   │   ├── epam.py             # EPAM Systems Careers REST API
 │   │   ├── jetbrains.py        # JetBrains Careers Data Feed
 │   │   ├── miro.py             # Miro (Greenhouse API: realtimeboardglobal)
@@ -170,12 +232,20 @@ job_search/
 │   │   ├── himalayas.py        # Himalayas remote jobs API
 │   │   ├── remoteok.py         # RemoteOK JSON API
 │   │   ├── arbeitnow.py        # Arbeitnow job board API
-│   │   └── hh.py               # HeadHunter API (area=40 KZ, СНГ)
+│   │   ├── hh.py               # HeadHunter API / web-поиск (area=40 KZ, СНГ)
+│   │   ├── adzuna.py           # Adzuna API (ротация стран по дням недели)
+│   │   ├── jsearch.py          # JSearch RapidAPI (ротация стран, 1 req/день)
+│   │   ├── active_jobs_db.py   # Active Jobs DB RapidAPI (24h, Remote, без US/агентств)
+│   │   ├── linkedin_rapidapi.py # LinkedIn Jobs RapidAPI (24h, exclude_ats_duplicate)
+│   │   └── jooble.py           # Jooble API (Europe/DE/PL/SG, без US)
 │   ├── models/                 # Pydantic-модели данных
 │   │   ├── job.py              # JobPosting, SalaryInfo, JobStatus, canonical_hash
 │   │   └── config_models.py    # SearchProfileConfig, SkillsConfig, BlacklistConfig
 │   ├── services/               # Бизнес-логика приложения
 │   │   ├── scorer.py           # Расчет Match Score, фильтрация стоп-слов и блэклистов
+│   │   ├── link_checker.py     # Проверка живых/закрытых ссылок активных вакансий
+│   │   ├── aggregator_apply_parser.py # Извлечение внешних Apply URL со страниц агрегаторов
+│   │   ├── official_link_finder.py # Каскад поиска прямых офф. ссылок / ATS работодателя
 │   │   ├── tracker.py          # Синхронизация трекера, бекапы, сохранение заметок
 │   │   ├── reporter.py         # Рендеринг digest.html / digest.md и job_tracker.md
 │   │   └── cover_letter.py     # Генератор сопроводительных писем
@@ -199,6 +269,9 @@ job_search/
 ## 🧪 Запуск автоматических тестов
 
 ```bash
-# Запуск всех тестов (коннекторы, скоринг, дедупликация, сохранение заметок)
+# Запуск офлайн-тестов (live-тесты источников автоматически пропускаются)
 .venv/bin/pytest -v
+
+# Live-проверка здоровья 14 бесплатных источников (без расхода платных квот)
+.venv/bin/pytest -m live -v --tb=short
 ```

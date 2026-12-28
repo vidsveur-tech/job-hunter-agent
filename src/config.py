@@ -22,6 +22,12 @@ class AppSettings(BaseModel):
     db_path: Path = PROJECT_ROOT / "data" / "jobs.db"
     templates_dir: Path = PROJECT_ROOT / "src" / "templates"
     
+    # API ключи (опциональные)
+    rapidapi_key: Optional[str] = Field(default_factory=lambda: os.getenv("RAPIDAPI_KEY"))
+    adzuna_app_id: Optional[str] = Field(default_factory=lambda: os.getenv("ADZUNA_APP_ID"))
+    adzuna_app_key: Optional[str] = Field(default_factory=lambda: os.getenv("ADZUNA_APP_KEY"))
+    jooble_api_key: Optional[str] = Field(default_factory=lambda: os.getenv("JOOBLE_API_KEY"))
+
     # Настройки HTTP-клиента
     http_timeout: float = 20.0
     user_agent: str = "JobHunterAgent/1.0 (QA Automation Job Searcher; mailto:contact@example.com)"

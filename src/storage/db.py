@@ -49,7 +49,10 @@ class JobDatabase:
                     applied_url TEXT DEFAULT '',
                     region_category TEXT DEFAULT 'global',
                     region_label TEXT DEFAULT '🌐 Global Remote',
-                    domain TEXT DEFAULT ''
+                    domain TEXT DEFAULT '',
+                    source_url TEXT DEFAULT '',
+                    official_url TEXT DEFAULT '',
+                    official_url_status TEXT DEFAULT 'unchecked'
                 )
             """)
             cursor.execute("CREATE INDEX IF NOT EXISTS idx_jobs_source ON jobs(source)")
@@ -77,6 +80,21 @@ class JobDatabase:
             except sqlite3.OperationalError:
                 pass
 
+            try:
+                cursor.execute("ALTER TABLE jobs ADD COLUMN source_url TEXT DEFAULT ''")
+            except sqlite3.OperationalError:
+                pass
+
+            try:
+                cursor.execute("ALTER TABLE jobs ADD COLUMN official_url TEXT DEFAULT ''")
+            except sqlite3.OperationalError:
+                pass
+
+            try:
+                cursor.execute("ALTER TABLE jobs ADD COLUMN official_url_status TEXT DEFAULT 'unchecked'")
+            except sqlite3.OperationalError:
+                pass
+
             conn.commit()
 
     def _row_to_job(self, row: sqlite3.Row) -> JobPosting:
@@ -88,6 +106,12 @@ class JobDatabase:
         reg_label = row["region_label"] if "region_label" in keys and row["region_label"] else default_label
         applied_url = row["applied_url"] if "applied_url" in keys and row["applied_url"] else ""
         domain_val = row["domain"] if "domain" in keys and row["domain"] else None
+        direct_url = row["direct_url"] or ""
+        source_url = (row["source_url"] if "source_url" in keys and row["source_url"] else None) or direct_url
+        official_url = (row["official_url"] if "official_url" in keys and row["official_url"] else None) or None
+        official_url_status = (
+            row["official_url_status"] if "official_url_status" in keys and row["official_url_status"] else None
+        ) or "unchecked"
 
         return JobPosting(
             id=row["id"],
@@ -97,7 +121,10 @@ class JobDatabase:
             company=row["company"],
             location=loc,
             is_remote=bool(row["is_remote"]),
-            direct_url=row["direct_url"],
+            direct_url=direct_url,
+            source_url=source_url,
+            official_url=official_url,
+            official_url_status=official_url_status,
             salary=SalaryInfo(
                 raw=row["salary_raw"],
                 from_amount=row["salary_from"],
@@ -178,14 +205,17 @@ class JobDatabase:
                 cursor.execute("""
                     INSERT INTO jobs (
                         id, external_id, source, title, company, location, is_remote,
-                        direct_url, salary_raw, salary_from, salary_to, salary_currency,
+                        direct_url, source_url, official_url, official_url_status,
+                        salary_raw, salary_from, salary_to, salary_currency,
                         match_score, matched_skills, missing_skills, description_summary,
                         description_full, published_at, updated_at, first_seen_at,
                         status, custom_notes, applied_url, region_category, region_label, domain
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """, (
                     job.id, job.external_id, job.source, job.title, job.company, job.location,
-                    1 if job.is_remote else 0, job.direct_url, job.salary.raw,
+                    1 if job.is_remote else 0, job.direct_url,
+                    job.source_url or job.direct_url, job.official_url or "", job.official_url_status or "unchecked",
+                    job.salary.raw,
                     job.salary.from_amount, job.salary.to_amount, job.salary.currency,
                     job.match_score, json.dumps(job.matched_skills, ensure_ascii=False),
                     json.dumps(job.missing_skills, ensure_ascii=False),
@@ -203,6 +233,10 @@ class JobDatabase:
             job.applied_url = existing.applied_url or job.applied_url
             job.first_seen_at = existing.first_seen_at
             job.domain = job.domain or existing.domain
+            job.source_url = job.source_url or existing.source_url or job.direct_url
+            if (job.official_url_status or "unchecked") == "unchecked" and not job.official_url:
+                job.official_url = existing.official_url
+                job.official_url_status = existing.official_url_status
 
             # Проверяем, обновилась ли вакансия
             is_updated = False
@@ -217,6 +251,7 @@ class JobDatabase:
                 cursor.execute("""
                     UPDATE jobs SET
                         title = ?, company = ?, location = ?, is_remote = ?, direct_url = ?,
+                        source_url = ?, official_url = ?, official_url_status = ?,
                         salary_raw = ?, salary_from = ?, salary_to = ?, salary_currency = ?,
                         match_score = ?, matched_skills = ?, missing_skills = ?,
                         description_summary = ?, description_full = ?,
@@ -224,6 +259,7 @@ class JobDatabase:
                     WHERE id = ?
                 """, (
                     job.title, job.company, job.location, 1 if job.is_remote else 0, job.direct_url,
+                    job.source_url or job.direct_url, job.official_url or "", job.official_url_status or "unchecked",
                     job.salary.raw, job.salary.from_amount, job.salary.to_amount, job.salary.currency,
                     job.match_score, json.dumps(job.matched_skills, ensure_ascii=False),
                     json.dumps(job.missing_skills, ensure_ascii=False),
@@ -233,6 +269,16 @@ class JobDatabase:
                 ))
                 conn.commit()
             return job, False, is_updated
+
+    def update_official_link(self, job_id: str, official_url: Optional[str], status: str) -> None:
+        """Обновляет официальную ссылку работодателя/ATS и статус её проверки."""
+        with self._get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute(
+                "UPDATE jobs SET official_url = ?, official_url_status = ? WHERE id = ?",
+                (official_url or "", status, job_id),
+            )
+            conn.commit()
 
     def update_status_and_notes(self, job_id: str, status: JobStatus, custom_notes: Optional[str] = None, applied_url: Optional[str] = None):
         with self._get_connection() as conn:

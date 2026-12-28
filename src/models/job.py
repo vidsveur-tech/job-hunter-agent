@@ -138,6 +138,13 @@ class JobStatus(str, Enum):
         return cls.NEW
 
 
+class OfficialUrlStatus(str, Enum):
+    VERIFIED = "verified"
+    IS_DIRECT = "is_direct"
+    NOT_FOUND = "not_found"
+    UNCHECKED = "unchecked"
+
+
 class SalaryInfo(BaseModel):
     raw: Optional[str] = "Не указана"
     from_amount: Optional[float] = None
@@ -183,7 +190,10 @@ class JobPosting(BaseModel):
     company: str
     location: str = "Remote"
     is_remote: bool = True
-    direct_url: str
+    direct_url: str = ""
+    source_url: str = ""
+    official_url: Optional[str] = None
+    official_url_status: str = OfficialUrlStatus.UNCHECKED.value
     salary: SalaryInfo = Field(default_factory=SalaryInfo)
     match_score: int = 0
     matched_skills: List[str] = Field(default_factory=list)
@@ -203,6 +213,10 @@ class JobPosting(BaseModel):
 
     def __init__(self, **data):
         super().__init__(**data)
+        if not self.source_url and self.direct_url:
+            self.source_url = self.direct_url
+        elif not self.direct_url and self.source_url:
+            self.direct_url = self.source_url
         if not self.id:
             self.id = generate_canonical_hash(self.company, self.title, self.external_id)
         if not self.first_seen_at:
