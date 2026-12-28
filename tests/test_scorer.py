@@ -604,8 +604,22 @@ def test_language_filter_disallowed_without_python(sample_profile):
     is_blocked, reason = scorer.is_blacklisted(job_kotlin)
     assert is_blocked is True
     assert "Kotlin" in reason
-    assert "без альтернативы на Python/JS/TS/Playwright" in reason
+    assert "без альтернативы на Python/JS/TS" in reason
     assert scorer.score_job(job_kotlin).match_score == 0
+
+    # 6. C# / .NET + Playwright без Python/JS/TS тоже блокируется
+    job_csharp_pw = JobPosting(
+        external_id="lang-csharp-pw",
+        source="Test",
+        title="Sr QA Engineer | Manual & Automation Testing",
+        company="AlliedTech",
+        direct_url="https://example.com/csharp-pw",
+        description_full="Hands-on experience with C# and .NET. UI automation using Playwright or Selenium.",
+    )
+    is_blocked, reason = scorer.is_blacklisted(job_csharp_pw)
+    assert is_blocked is True
+    assert "C#" in reason
+    assert scorer.score_job(job_csharp_pw).match_score == 0
 
 
 def test_language_filter_allowed_with_python_choice(sample_profile):
@@ -1266,6 +1280,77 @@ def test_salary_fx_custom_rates(sample_profile):
         }
     )
     assert scorer.is_blacklisted(job_eur)[0] is True
+
+
+@pytest.mark.parametrize(
+    "desc",
+    [
+        "ISTQB Foundation Level (CTFL). This one is required.- Nice to have: ISTQB Advanced Level.",
+        "ISTQB certification is mandatory for this role.",
+        "Must have ISTQB Foundation certificate.",
+        "Required: ISTQB CTFL and Python.",
+        "Обязательно наличие сертификата ISTQB Foundation Level.",
+        "Сертификат ISTQB обязателен.",
+    ],
+)
+def test_istqb_required_penalty_and_missing_skill(sample_profile, desc):
+    scorer = JobScorer(sample_profile)
+    base_job = JobPosting(
+        external_id="istqb-base",
+        source="Test",
+        title="Senior QA Automation Engineer",
+        company="TestCorp",
+        location="Europe / Remote",
+        direct_url="https://example.com/istqb-base",
+        description_full="Python, Playwright, Pytest, API.",
+    )
+    req_job = base_job.model_copy(
+        update={
+            "external_id": "istqb-req",
+            "description_full": f"Python, Playwright, Pytest, API. {desc}",
+        }
+    )
+    base_scored = scorer.score_job(base_job)
+    req_scored = scorer.score_job(req_job)
+
+    assert scorer.is_blacklisted(req_job)[0] is False
+    assert "ISTQB (required)" in req_scored.missing_skills
+    assert req_scored.match_score == max(0, base_scored.match_score - 15)
+
+
+@pytest.mark.parametrize(
+    "desc",
+    [
+        "Nice to have: ISTQB Foundation Level.",
+        "ISTQB certification is a plus.",
+        "ISTQB is preferred, not required.",
+        "Required: Python, Playwright. Nice to have: ISTQB.",
+        "Сертификат ISTQB будет плюсом.",
+        "ISTQB желателен, но не обязателен.",
+    ],
+)
+def test_istqb_optional_no_penalty(sample_profile, desc):
+    scorer = JobScorer(sample_profile)
+    base_job = JobPosting(
+        external_id="istqb-opt-base",
+        source="Test",
+        title="Senior QA Automation Engineer",
+        company="TestCorp",
+        location="Europe / Remote",
+        direct_url="https://example.com/istqb-opt-base",
+        description_full="Python, Playwright, Pytest, API.",
+    )
+    opt_job = base_job.model_copy(
+        update={
+            "external_id": "istqb-opt",
+            "description_full": f"Python, Playwright, Pytest, API. {desc}",
+        }
+    )
+    base_scored = scorer.score_job(base_job)
+    opt_scored = scorer.score_job(opt_job)
+
+    assert "ISTQB (required)" not in opt_scored.missing_skills
+    assert opt_scored.match_score == base_scored.match_score
 
 
 

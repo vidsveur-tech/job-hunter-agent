@@ -78,12 +78,12 @@ class JobScorer:
                 title_has_allowed = any(pat_re.search(title_lower) for pat_re in scorer_rules.TITLE_ALLOWED_LANG_RES)
                 if not title_has_allowed:
                     langs_str = ", ".join(matched_disallowed)
-                    return True, f"Язык автоматизации: {langs_str} без альтернативы на Python/JS/TS/Playwright"
+                    return True, f"Язык автоматизации: {langs_str} без альтернативы на Python/JS/TS"
 
             has_allowed_alternative = any(pat_re.search(combined_text) for pat_re in scorer_rules.ALLOWED_LANG_RES)
             if not has_allowed_alternative:
                 langs_str = ", ".join(matched_disallowed)
-                return True, f"Язык автоматизации: {langs_str} без альтернативы на Python/JS/TS/Playwright"
+                return True, f"Язык автоматизации: {langs_str} без альтернативы на Python/JS/TS"
 
         return False, ""
 
@@ -459,8 +459,10 @@ class JobScorer:
             scoring_rules = getattr(self.profile, "scoring_rules", None)
             crypto_igaming_bonus = getattr(scoring_rules, "crypto_igaming_bonus", 5) if scoring_rules else 5
 
-        # 8. Штраф за Mobile в заголовке (не баним жестко, но понижаем в выдаче)
+        # 8. Штрафы (не баним жестко, но понижаем в выдаче)
         mobile_penalty = 10 if scorer_rules.MOBILE_TITLE_RE.search(title_lower) else 0
+        istqb_required = scorer_rules.has_required_istqb(text_lower)
+        istqb_penalty = 15 if istqb_required else 0
 
         # 9. Расчет составляющих скора
         primary_total = len(self.profile.skills.primary) or 1
@@ -481,8 +483,12 @@ class JobScorer:
             + timezone_bonus
             + crypto_igaming_bonus
             - mobile_penalty
+            - istqb_penalty
         )
         total_score = max(0, min(100, total_score))
+
+        if istqb_required:
+            missing_primary.append("ISTQB (required)")
 
         job.match_score = total_score
         job.matched_skills = matched_primary + matched_secondary

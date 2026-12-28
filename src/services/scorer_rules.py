@@ -166,7 +166,6 @@ SKILL_PATTERNS: Dict[str, List[str]] = {
 # Паттерны допустимых и недопустимых языков автоматизации
 ALLOWED_LANG_PATTERNS: List[str] = [
     r"\bpython\b", r"\bpython3\b", r"\bpytest\b", r"\bpy\b",
-    r"\bplaywright\b",
     r"\bjavascript\b", r"\bjs\b",
     r"\btypescript\b", r"\bts\b",
 ]
@@ -233,3 +232,26 @@ AI_RES: Tuple[Pattern[str], ...] = tuple(re.compile(p) for p in AI_PATTERNS)
 AUTOMATION_RES: Tuple[Pattern[str], ...] = tuple(re.compile(p) for p in AUTOMATION_PATTERNS)
 HYBRID_ONSITE_TITLE_RE: Pattern[str] = re.compile(r"\b(?:hybrid|гибрид|on-?site)\b")
 MOBILE_TITLE_RE: Pattern[str] = re.compile(r"\bmobile\b")
+
+_ISTQB_REQ_KW = (
+    r"(?:required|mandatory|must[\s-]?have|is\s+a\s+must|essential|обязател\w*|требует\w*)"
+)
+_ISTQB_OPT_RE: Pattern[str] = re.compile(
+    r"\b(?:nice\s+to\s+have|plus|preferred|bonus|desirable|advantage|optional|"
+    r"not\s+required|no\s+istqb|желател\w*|плюс\w*|не\s+обязател\w*)\b"
+)
+ISTQB_REQUIRED_RES: Tuple[Pattern[str], ...] = (
+    re.compile(rf"\bistqb\b[^;\n]{{0,60}}\b{_ISTQB_REQ_KW}\b"),
+    re.compile(rf"\b{_ISTQB_REQ_KW}\b[^;\n]{{0,40}}\bistqb\b"),
+)
+
+
+def has_required_istqb(text_lower: str) -> bool:
+    """Возвращает True, если в тексте указано обязательное требование сертификата ISTQB."""
+    if "istqb" not in text_lower:
+        return False
+    for pattern in ISTQB_REQUIRED_RES:
+        for match in pattern.finditer(text_lower):
+            if not _ISTQB_OPT_RE.search(match.group(0)):
+                return True
+    return False
