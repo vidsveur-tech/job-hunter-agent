@@ -318,16 +318,25 @@ def _refresh_reports(
         md_new_jobs = active_jobs
     else:
         stored_by_id = {j.id: j for j in all_stored_jobs}
-        active_new = [
-            stored_by_id.get(j.id, j)
-            for j in new_jobs
-            if stored_by_id.get(j.id, j).status not in (JobStatus.REJECTED, JobStatus.ARCHIVED)
-        ]
-        active_updated = [
-            stored_by_id.get(j.id, j)
-            for j in (updated_jobs or [])
-            if stored_by_id.get(j.id, j).status not in (JobStatus.REJECTED, JobStatus.ARCHIVED)
-        ]
+        seen_new: set[str] = set()
+        active_new = []
+        for j in new_jobs:
+            if j.id in seen_new:
+                continue
+            stored = stored_by_id.get(j.id, j)
+            if stored.status not in (JobStatus.REJECTED, JobStatus.ARCHIVED):
+                seen_new.add(j.id)
+                active_new.append(stored)
+
+        seen_updated: set[str] = set()
+        active_updated = []
+        for j in (updated_jobs or []):
+            if j.id in seen_updated or j.id in seen_new:
+                continue
+            stored = stored_by_id.get(j.id, j)
+            if stored.status not in (JobStatus.REJECTED, JobStatus.ARCHIVED):
+                seen_updated.add(j.id)
+                active_updated.append(stored)
         md_new_jobs = active_new if active_new else active_jobs
 
     digest_html_path: Optional[Path] = None
@@ -455,14 +464,15 @@ def run_job_hunt(
     digest_html_path = report["digest_html_path"]
     digest_md_path = report["digest_md_path"]
 
+    total_all_rows = db.get_stats(min_score=0).get("total", stats.get("total", 0))
     # Вывод результатов в консоль
     table = Table(title="📊 Итоги обработки вакансий")
     table.add_column("Метрика", style="cyan")
     table.add_column("Значение", style="bold white")
     table.add_row("Всего найдено за прогон", str(len(scored_jobs)))
-    table.add_row("🔥 Новых добавлено", f"[green]{len(new_jobs)}[/green]")
-    table.add_row("🔄 Обновленных", f"[yellow]{len(updated_jobs)}[/yellow]")
-    table.add_row("Всего в базе (с архивом)", str(stats.get("total", 0)))
+    table.add_row("🔥 Новых добавлено", f"[green]{len(active_new)}[/green]")
+    table.add_row("🔄 Обновленных", f"[yellow]{len(active_updated)}[/yellow]")
+    table.add_row("Всего в базе (с архивом)", str(total_all_rows))
     table.add_row("✨ Активных в трекере", f"[bold green]{len(active_jobs)}[/bold green]")
     table.add_row("🚫 В архиве (скрыто)", str(len(archived_jobs)))
     console.print(table)

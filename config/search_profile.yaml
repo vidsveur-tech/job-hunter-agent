@@ -316,6 +316,11 @@ search_profile:
       - "Service Desk"
       - "Smart TVs"
       - "KNX"
+      - "Vehicle Test*"
+      - "Microscopy"
+      - "Spectroscopy"
+      - "Clinical Research"
+      - "Administrative Support"
     stop_words_in_description:
       - "работа в офисе"
       - "контроль качества трубопроводов"
