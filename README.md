@@ -67,7 +67,7 @@
 | **JSearch (RapidAPI)** | `jsearch.p.rapidapi.com/search-v2` | Ротация по дням (`de`, `nl`, `pl`, `es`, `sg`, `gb`, `au`), `query="QA Engineer"`, `country={cc}` (**не `us`**), `num_pages=1`, `date_posted=week`, `work_from_home=true`, `employment_types=FULLTIME,CONTRACTOR` | — (далее `scorer.py`) | `RAPIDAPI_KEY` (1 req/день = **30/мес**) |
 | **Active Jobs DB (RapidAPI)** | `active-jobs-db.p.rapidapi.com/active-ats` | `time_frame=24h`, `limit=100`, `description_format=text`, `ai_work_arrangement=Remote OK,Remote Solely`, `organization_agency=exclude`, `title=QA OR "Quality Assurance" OR SDET OR "Test Automation" OR AQA`, `location_advanced=!'United States'` | — (далее `scorer.py`) | `RAPIDAPI_KEY` (1 req/день = **30/мес**) |
 | **LinkedIn Jobs (RapidAPI)** | `linkedin-job-search-api.p.rapidapi.com/active-jb` | То же, что Active Jobs DB + **`exclude_ats_duplicate=true`** (убирает дубли с `/active-ats`) | — (далее `scorer.py`) | `RAPIDAPI_KEY` (1 req/день = **30/мес**) |
-| **Jooble** | `jooble.org/api/{api_key}` | `keywords`: `QA`, `QA Engineer`, `SDET`, `Software Tester`; `location`: `Europe`, `United Kingdom`, `Germany`, `Spain`, `Poland`, `Singapore`, `Australia` (**без США**); `page=1` | Определение `is_remote` по тексту (далее `scorer.py`) | `JOOBLE_API_KEY` |
+| **Jooble** | `jooble.org/api/{api_key}` | `keywords`: `QA`, `QA Engineer`, `SDET`, `Software Tester`; `location`: `Europe`, `United Kingdom`, `Germany`, `Spain`, `Poland`, `Singapore`, `Australia` (**без США**); `page=1` | Определение `is_remote` по тексту (далее `scorer.py`) | `JOOBLE_API_KEY` (лимит **100 req/день**) |
 
 > 💡 **Экономия квот:** все 3 RapidAPI-коннектора настроены строго на **1 запрос/день (30/мес)** и исключают США уже на стороне API.
 
