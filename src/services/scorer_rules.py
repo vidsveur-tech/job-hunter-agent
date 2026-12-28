@@ -1,0 +1,235 @@
+import re
+from typing import Dict, FrozenSet, List, Pattern, Tuple
+
+# Паттерны ограничений по региону Америка и отрицательным таймзонам
+AMERICA_TIMEZONE_PATTERNS: List[str] = [
+    r"\b(?:only|based|located|reside|authorized|living|legal|candidates|remotely\s+within)\s+(?:in|to\s+work\s+in)?\s*(?:the\s+)?(?:contiguous\s+)?(?:us|usa|united states|canada|latam|latin america|north america|south america)\b",
+    r"\b(?:us|usa|usc|canada|latam|latin america|north america|south america)\s+(?:only|citizens?|residents?|based)\b",
+    # 2026-12-28: ослаблено (убран вариант '|team'), чтобы не резать глобальные компании с распределённой командой в PST/EST.
+    # Если пойдёт шум — вернуть '|team'.
+    r"\b(?:est|pst|cst|mst|edt|pdt|cdt|mdt|pt|et|ct|mt)\s+(?:time\s*zone|timezone|hours|working\s*hours)\b",
+    r"\b(?:work|working)\s+in\s+(?:est|pst|cst|mst|edt|pdt|cdt|mdt)\b",
+    r"\b(?:pacific|eastern|central|mountain)\s+(?:time|standard\s+time|daylight\s+time)\b",
+    r"\baligned\s+with\s+(?:the\s+)?(?:pacific|eastern|central|mountain|us)\b",
+    r"\b(?:within\s+us\s+eastern|us\s+eastern\s*\(?est\)?)\b",
+    r"\b(?:utc|gmt)\s*[-−]\s*(?:1[0-2]|[1-9])\b",
+    r"\b(?:located|based|reside|living|remote|remotely|work|working|only|position|role|hiring)\s+(?:in|from|within)?\s*(?:tampa|florida|california|new york|texas|seattle|boston|austin|chicago|san francisco|miami|atlanta|denver)\b|\b(?:tampa|florida|california|new york|texas|seattle|boston|austin|chicago|san francisco|miami|atlanta|denver)\s+(?:only|based|residents?|office|remote)\b",
+    r"\b(?:only\s+w2|w2\s+only|w2\s+contract|c2c)\b",
+    # 2026-12-28: ослаблено — убран голый r"\b(?:latin\s*america|mexico\s+or\s+argentina)\b",
+    # т.к. отсеивал глобальные вакансии, где LATAM просто упомянут в списке регионов компании.
+    # Ограничения 'latin america only/based/located' по-прежнему ловятся паттернами выше.
+]
+
+# Паттерны офисной / гибридной работы и строгих локальных привязок при remote_only
+WORK_FORMAT_RESTRICTION_PATTERNS: List[str] = [
+    r"\b(?:fully|strictly|100%|primarily)\s+(?:an\s+)?on[- ]?site\b",
+    r"\bon[- ]?site\s+(?:position|role|presence|working\s+mode)\b",
+    r"\boffice[- ]based\s+(?:role|position)\b",
+    r"^office[- ]based\s*[-–—]",
+    r"\brequired\s+on[- ]?site\s+presence\b",
+    r"\bin\s+an\s+onsite\s+working\b",
+    r"\bdesigned\s+as\s+['\"‘’]?(?:onsite|on-site|hybrid)\b",
+    r"\b\d+\s+giorni\s+onsite\b",
+    r"(?<!no\s)(?<!not\s)(?<!optional\s)\bon\s+site\s+(?:only|role|position|work|days?|requirement|required|presence|team|office)\b",
+    r"(?<!option to )(?<!welcome to )(?<!optional )\bwork\s+from\s+(?:our|the|an?)\s+office\b",
+    r"\bregular\s+work\s+from\s+office\b",
+    r"\bworking\s+from\s+the\s+office\s+\d+",
+    r"\b\d+\s*(?:-\s*\d+\s*)?days?\s+(?:per|a)\s+week\s+(?:in|at|from)\s+(?:the\s+|our\s+|an?\s+\w+\s+)?office\b",
+    r"\bbased\s+at\s+our\s+office\b",
+    r"\benvironmental\s+conditions:?\s+office\b",
+    r"\bhybrid[- ]by[- ]design\b",
+    r"\bhybrid\s+(?:work\s+model|model|role|position|working|work\s+position)\b",
+    r"\b(?:working\s+mode|working\s+model|work\s+mode|type\s+of\s+work)\s*:\s*hybrid\b",
+    r"\bon\s+a\s+hybrid\s+basis\b",
+    r"\bhybrid\s*[–—\-]\s*\d+\s*days?\b",
+    r"\bhybrid\s+with\s+potential\s+remote\b",
+    r"\bh[íi]brido\b",
+    r"\bpresencial\b",
+    r"\bvor\s+ort\b",
+    r"\bsur\s+site\b",
+    r"\bpraca\s+hybrydowa\b",
+    r"\blavoro\s+ibrido\b",
+    r"\bpotential\s+remote\s+work\s+within\s+[a-zа-я]+\b",
+    r"\bremote(?:ly)?\s+within\s+(?:the\s+)?(?:contiguous\s+)?(?!taiwan|thailand|singapore|australia|new zealand|europe|eu|emea|apac|uk|united kingdom|kazakhstan|malaysia|philippines|hong kong)[a-zа-я]+\b",
+    r"\bopportunity\s+to\s+work\s+remotely\s+within\s+(?!taiwan|thailand|singapore|australia|new zealand|europe|eu|emea|apac|uk|united kingdom|kazakhstan|malaysia|philippines|hong kong)[a-zа-я]+\b",
+    r"\bwork\s+remotely\s+within\s+(?!taiwan|thailand|singapore|australia|new zealand|europe|eu|emea|apac|uk|united kingdom|kazakhstan|malaysia|philippines|hong kong)[a-zа-я]+\b",
+    r"\bdv\s+cleared\b",
+    r"\bsecurity\s+clearance\b",
+    # Русские маркеры офиса / гибрида / территории работодателя
+    r"\(\s*офис\s*\)",
+    r"\[\s*офис\s*\]",
+    r"\bработа\s+в\s+офисе\b",
+    r"\bтолько\s+(?:в\s+)?офис(?:е)?\b",
+    r"\bполный\s+день\s+в\s+офисе\b",
+    r"\bофисный\s+формат\b",
+    r"\bна\s+месте\s+работодателя\b",
+    r"\bтерритори[яи]\s+работодателя\b",
+    r"\bформат(?:\s+работы)?\s*:\s*(?:офис|гибрид)\b",
+    r"\bгибридн(?:ый|ом)\s+(?:формат|график|режим)\b",
+    r"\bтолько\s+гибрид\b",
+    r"\b\d+\s*дн\w*\s+(?:в\s+неделю\s+)?в\s+офисе\b",
+]
+
+# Паттерны уличных/офисных адресов в поле location
+OFFICE_LOCATION_PATTERNS: List[str] = [
+    r"\b(?:улица|ул\.|проспект|пр-т|проезд|переулок|пер\.|бульвар|шоссе|набережная|наб\.|д\.\s*\d+|дом\s+\d+|стр\.\s*\d+|корп\.\s*\d+)\b",
+    r"\(\s*(?:офис|office|hybrid|гибрид|on-?site)\s*\)",
+    r"\bhybrid\b",
+]
+
+# Паттерны исключенных регионов и сомнительных сайтов в URL
+EXCLUDED_URL_PATTERNS: List[str] = [
+    r"/us/job/",
+    r"/jobs/us/",
+    r"bebee\.com/us/",
+    r"us\.trabajo\.org",
+    r"trabajo\.org/job-",
+    r"united-states",
+    r"costa-rica",
+    r"latam-based",
+    r"-spain--e[0-9a-f]+",
+    r"/-in-remote,us",
+    r"/-in-[a-z-]+,(?:ca|ny|tx|va|fl|il|wa|ma|nj|ga|nc|pa|oh|mi|co|az)\b",
+]
+
+# Маркеры, разрешающие работу из-за границы для вакансий с локацией в РФ
+RUSSIA_ABROAD_ALLOWED_PATTERNS: List[str] = [
+    r"из\s+любой\s+точки\s+мира",
+    r"из\s+любой\s+страны",
+    r"по\s+всему\s+миру",
+    r"из[- ]за\s+(?:границы|рубежа)",
+    r"за\s+рубежом",
+    r"за\s+пределами\s+(?:рф|россии)",
+    r"\bвне\s+(?:рф|россии)\b",
+    r"\bworldwide\b",
+    r"\bwork\s+from\s+anywhere\b",
+    r"\banywhere\s+in\s+the\s+world\b",
+]
+
+# Паттерны подтверждения удаленной работы
+REMOTE_CONFIRM_PATTERNS: List[str] = [
+    r"\bremote\b(?!\s+(?:desktop|control|access|server|execution|code|device|repository))",
+    r"\bremotely\b",
+    r"\bудален\w*",
+    r"\bудалён\w*",
+    r"\bдистанционн\w*",
+    r"\bwork\s+from\s+home\b",
+    r"\bwfh\b",
+    r"\banywhere\b",
+    r"\bteletrabajo\b",
+    r"\bhome[\s-]*(?:office|based)\b",
+    r"\btélétravail\b",
+    r"\bpraca\s+zdalna\b",
+    *RUSSIA_ABROAD_ALLOWED_PATTERNS,
+]
+
+# Паттерны легаси/миграционных чужих стеков (например Gonkey / Java миграции)
+DISALLOWED_MIGRATION_PATTERNS: List[str] = [
+    r"\b(?:transition|migrate|migrating)\s+(?:from\s+)?java\b",
+    r"\bgonkey\b",
+]
+
+IDEAL_REGIONS_KEYWORDS: List[str] = [
+    "kazakhstan", "казахстан", "almaty", "алматы", "astana", "астана",
+    "singapore", "сингапур", "hong kong", "гонконг", "malaysia", "малайзия",
+    "philippines", "филиппины", "thailand", "таиланд", "vietnam", "вьетнам",
+    "taiwan", "тайвань", "taipei", "тайбэй",
+    "australia", "австралия", "sydney", "melbourne", "new zealand", "новая зеландия",
+    "apac", "anz", "asia", "азия", "central asia", "bali",
+]
+
+# Словарь синонимов и паттернов для навыков
+SKILL_PATTERNS: Dict[str, List[str]] = {
+    "python": [r"\bpython\b", r"\bpython3\b", r"\bpy\b"],
+    "playwright": [r"\bplaywright\b"],
+    "api": [r"\bapi\b", r"\bapis\b", r"\brest[\s_-]*api\b", r"\brestful\b", r"\brest\b", r"\brest[\s_-]*assured\b", r"\bapi[\s-]*(?:тестирован|test|automat)"],
+    "docker": [r"\bdocker\b", r"\bcontainerization\b", r"\bконтейнериз"],
+    "allure": [r"\ballure\b", r"\ballure[\s_-]*report\b", r"\ballure[\s_-]*testops\b"],
+    "jira": [r"\bjira\b", r"\bджира\b"],
+    "github actions": [r"\bgithub[\s_-]*actions?\b", r"\bgh[\s_-]*actions?\b"],
+    "fastapi": [r"\bfastapi\b", r"\bfast[\s_-]*api\b"],
+    "ci/cd": [r"\bci[\s/_-]*cd\b", r"\bci\b", r"\bcontinuous[\s_-]*integration\b"],
+    "selenium": [r"\bselenium\b", r"\bselenium[\s_-]*webdriver\b"],
+    "postman": [r"\bpostman\b"],
+    "gitlab ci/cd": [r"\bgitlab(?:[\s/_-]*ci(?:[\s/_-]*cd)?)?\b"],
+    "sql": [r"\bsql\b", r"\brdbms\b"],
+    "pytest": [r"\bpytest\b", r"\bpy\.test\b"],
+    "mongodb": [r"\bmongodb\b", r"\bmongo\b"],
+    "postgresql": [r"\bpostgresql\b", r"\bpostgres\b", r"\bpsql\b"],
+    "mysql": [r"\bmysql\b"],
+    "rest": [r"\brest\b", r"\brestful\b", r"\brest[\s_-]*api\b"],
+    "graphql": [r"\bgraphql\b", r"\bgql\b"],
+    "k6": [r"\bk6\b"],
+    "kubernetes": [r"\bkubernetes\b", r"\bk8s\b"],
+}
+
+# Паттерны допустимых и недопустимых языков автоматизации
+ALLOWED_LANG_PATTERNS: List[str] = [
+    r"\bpython\b", r"\bpython3\b", r"\bpytest\b", r"\bpy\b",
+    r"\bplaywright\b",
+    r"\bjavascript\b", r"\bjs\b",
+    r"\btypescript\b", r"\bts\b",
+]
+TITLE_ALLOWED_LANG_PATTERNS: List[str] = [
+    r"\bpython\b", r"\bpython3\b", r"\bpy\b",
+    r"\bjavascript\b", r"\bjs\b",
+    r"\btypescript\b", r"\bts\b",
+]
+DISALLOWED_LANG_PATTERNS: Dict[str, str] = {
+    "Java": r"\bjava\b(?!script)",
+    "Kotlin": r"\bkotlin\b",
+    "C#": r"(?:(?:\b|_)c\s*#(?!\w)|(?:\b|_)csharp(?:\b|_)|(?:\b|\s|_)\.net(?:\b|_))",
+    "Go": r"\b(?:golang|go\s*lang)\b|\b(?:язык\w*\s+go|стек\s*:\s*go|go\s*(?:developer|engineer|автотест\w*)|на\s+go|go\s*/|/\s*go)\b",
+}
+
+# Паттерны грейдов Junior / Intern
+JUNIOR_TITLE_PATTERN: str = r"\b(?:junior|jun|джуниор|джун|младший|intern|стажер|стажёр|trainee|ученик)\b"
+JUNIOR_DESC_PATTERNS: List[str] = [
+    r"\b(?:grade|грейд|level|уровень|позиция|position)\s*[:—\-]\s*(?:junior|jun|джуниор|джун|intern|стажер|стажёр|trainee|ученик)\b",
+    r"\b(?:junior|trainee|intern)\s+(?:qa|aqa|tester|тестировщик|инженер|engineer|разработчик|developer)\b",
+    r"\b(?:вакансия|позиция)\s+(?:для\s+)?(?:junior|стажера|стажёра|начинающего)\b",
+]
+
+# Паттерны AI / LLM / ИИ
+AI_PATTERNS: List[str] = [
+    r"\b(?:ai|ии|llm|genai|generative\s*ai|chatgpt|gpt|openai|claude|нейросет\w*|искусственн\w*\s+интеллект\w*|machine\s*learning|ml)\b"
+]
+
+# Паттерны Automation
+AUTOMATION_PATTERNS: List[str] = [
+    r"\b(?:automation|автоматизац\w*|автотест\w*|aqa|sdet|test\s*automation|automated\s*testing)\b"
+]
+
+# Целевые домены и ключевые слова Crypto / iGaming (+5 бонусных баллов)
+TARGET_DOMAINS: FrozenSet[str] = frozenset({"crypto", "igaming", "crypto_igaming"})
+CRYPTO_IGAMING_KEYWORDS: FrozenSet[str] = frozenset({
+    "crypto", "web3", "blockchain", "defi", "usdt", "usdc",
+    "stablecoin", "wallet", "smart contract", "token",
+    "igaming", "casino", "sportsbook", "betting", "gambling", "slot", "rng",
+})
+
+# Предкомпилированные регулярные выражения для горячего пути фильтрации и скоринга
+AMERICA_TIMEZONE_RES: Tuple[Pattern[str], ...] = tuple(re.compile(p) for p in AMERICA_TIMEZONE_PATTERNS)
+WORK_FORMAT_RESTRICTION_RES: Tuple[Pattern[str], ...] = tuple(re.compile(p) for p in WORK_FORMAT_RESTRICTION_PATTERNS)
+OFFICE_LOCATION_RES: Tuple[Pattern[str], ...] = tuple(re.compile(p) for p in OFFICE_LOCATION_PATTERNS)
+EXCLUDED_URL_RES: Tuple[Tuple[str, Pattern[str]], ...] = tuple((p, re.compile(p)) for p in EXCLUDED_URL_PATTERNS)
+RUSSIA_ABROAD_ALLOWED_RES: Tuple[Pattern[str], ...] = tuple(re.compile(p) for p in RUSSIA_ABROAD_ALLOWED_PATTERNS)
+REMOTE_CONFIRM_RES: Tuple[Pattern[str], ...] = tuple(re.compile(p) for p in REMOTE_CONFIRM_PATTERNS)
+DISALLOWED_MIGRATION_RES: Tuple[Tuple[str, Pattern[str]], ...] = tuple(
+    (p, re.compile(p)) for p in DISALLOWED_MIGRATION_PATTERNS
+)
+SKILL_RES: Dict[str, Tuple[Pattern[str], ...]] = {
+    skill: tuple(re.compile(p) for p in patterns)
+    for skill, patterns in SKILL_PATTERNS.items()
+}
+ALLOWED_LANG_RES: Tuple[Pattern[str], ...] = tuple(re.compile(p) for p in ALLOWED_LANG_PATTERNS)
+TITLE_ALLOWED_LANG_RES: Tuple[Pattern[str], ...] = tuple(re.compile(p) for p in TITLE_ALLOWED_LANG_PATTERNS)
+DISALLOWED_LANG_RES: Tuple[Tuple[str, Pattern[str]], ...] = tuple(
+    (lang, re.compile(p)) for lang, p in DISALLOWED_LANG_PATTERNS.items()
+)
+JUNIOR_TITLE_RE: Pattern[str] = re.compile(JUNIOR_TITLE_PATTERN)
+JUNIOR_DESC_RES: Tuple[Pattern[str], ...] = tuple(re.compile(p) for p in JUNIOR_DESC_PATTERNS)
+AI_RES: Tuple[Pattern[str], ...] = tuple(re.compile(p) for p in AI_PATTERNS)
+AUTOMATION_RES: Tuple[Pattern[str], ...] = tuple(re.compile(p) for p in AUTOMATION_PATTERNS)
+HYBRID_ONSITE_TITLE_RE: Pattern[str] = re.compile(r"\b(?:hybrid|гибрид|on-?site)\b")
+MOBILE_TITLE_RE: Pattern[str] = re.compile(r"\bmobile\b")

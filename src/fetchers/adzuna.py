@@ -1,10 +1,21 @@
+import datetime
 import logging
+import random
 from typing import List, Optional
 
-from src.fetchers.base import BaseJobFetcher, clean_html
-from src.models.config_models import SearchProfile
-from src.models.job import JobPosting, SalaryInfo
+import httpx
+
 from src.config import settings
+from src.fetchers.base import (
+    BaseJobFetcher,
+    build_description_summary,
+    build_salary_info,
+    clean_html,
+    detect_remote,
+    normalize_published_at,
+)
+from src.models.config_models import SearchProfile
+from src.models.job import JobPosting
 
 logger = logging.getLogger("job_hunter.fetchers.adzuna")
 
@@ -14,6 +25,7 @@ class AdzunaFetcher(BaseJobFetcher):
     Коннектор к Adzuna API (Австралия 'au', Новая Зеландия 'nz', Сингапур 'sg', Индия 'in', UK, US).
     Активируется при наличии ADZUNA_APP_ID и ADZUNA_APP_KEY в .env файле.
     """
+
     def __init__(self):
         super().__init__(name="Adzuna API", is_free=False)
         self.app_id = settings.adzuna_app_id
@@ -29,11 +41,7 @@ class AdzunaFetcher(BaseJobFetcher):
             return []
 
         jobs: List[JobPosting] = []
-        import datetime
-        import random
 
-        # Разделение 10 стран по дням недели (0 = Понедельник ... 6 = Воскресенье)
-        # Каждая страна появляется регулярно, в дни выходных - сводный опрос
         WEEKDAY_COUNTRY_SCHEDULE = {
             0: ["sg", "au", "nz"],        # Понедельник: Азия / Океания
             1: ["de", "nl", "at"],        # Вторник: Центральная / Западная Европа
@@ -46,15 +54,9 @@ class AdzunaFetcher(BaseJobFetcher):
 
         weekday = datetime.datetime.now().weekday()
         target_countries = WEEKDAY_COUNTRY_SCHEDULE.get(weekday, ["sg", "de", "nl", "au"])
-
-        # Базовые запросы для чередования
         search_terms = ["QA Engineer", "QA Automation"]
 
-        # Создаем перемешанные пары (страна, ключевое слово)
-        queries = []
-        for country in target_countries:
-            for term in search_terms:
-                queries.append((country, term))
+        queries = [(country, term) for country in target_countries for term in search_terms]
         random.shuffle(queries)
 
         logger.info(
@@ -65,7 +67,6 @@ class AdzunaFetcher(BaseJobFetcher):
         try:
             async with self.get_client() as client:
                 for country, term in queries:
-                    # Забираем до 2 страниц по 50 вакансий для глубокого охвата
                     for page in [1, 2]:
                         url = f"https://api.adzuna.com/v1/api/jobs/{country}/search/{page}"
                         params = {
@@ -75,7 +76,7 @@ class AdzunaFetcher(BaseJobFetcher):
                             "what": term,
                             "content-type": "application/json",
                         }
-                        response = await client.get(url, params=params)
+                        response = await self.request_with_retry(client, "GET", url, params=params)
                         if response.status_code != 200:
                             logger.warning(f"[{self.name}] Ошибка API ({country}, '{term}', стр.{page}) {response.status_code}")
                             break
@@ -90,8 +91,14 @@ class AdzunaFetcher(BaseJobFetcher):
                             if job:
                                 jobs.append(job)
 
-        except Exception as e:
-            logger.error(f"[{self.name}] Исключение при запросе: {e}", exc_info=True)
+        except httpx.HTTPStatusError as e:
+            msg = f"[{self.name}] Ошибка HTTP {e.response.status_code} ({type(e).__name__})"
+            logger.error(msg)
+            raise httpx.HTTPError(msg) from None
+        except httpx.HTTPError as e:
+            msg = f"[{self.name}] Сетевая ошибка ({type(e).__name__})"
+            logger.error(msg)
+            raise httpx.HTTPError(msg) from None
 
         logger.info(f"[{self.name}] Найдено вакансий: {len(jobs)}")
         return jobs
@@ -104,23 +111,14 @@ class AdzunaFetcher(BaseJobFetcher):
             direct_url = item.get("redirect_url", "")
             location = f"{item.get('location', {}).get('display_name', country.upper())}"
 
-            sal_min = item.get("salary_min")
-            sal_max = item.get("salary_max")
-            salary_info = SalaryInfo()
-            if sal_min or sal_max:
-                salary_info.from_amount = float(sal_min) if sal_min else None
-                salary_info.to_amount = float(sal_max) if sal_max else None
-                salary_info.currency = country.upper()
-                salary_info.raw = salary_info.display()
-
-            raw_desc = item.get("description", "")
-            cleaned_desc = clean_html(raw_desc)
-            desc_lines = [l for l in cleaned_desc.split("\n") if len(l) > 30]
-            summary = desc_lines[:3] if desc_lines else ["Смотрите подробное описание по ссылке."]
-
-            # Проверяем реальный признак удаленки в тексте или локации
-            full_text = f"{title} {location} {cleaned_desc}".lower()
-            is_remote = any(w in full_text for w in ["remote", "удален", "удалён", "work from home", "wfh", "anywhere"])
+            salary_info = build_salary_info(
+                item.get("salary_min"),
+                item.get("salary_max"),
+                currency=country.upper(),
+            )
+            cleaned_desc = clean_html(item.get("description", ""))
+            is_remote = detect_remote(location, title=title, description=cleaned_desc)
+            published_at = normalize_published_at(item.get("created"))
 
             return JobPosting(
                 external_id=job_id,
@@ -131,11 +129,11 @@ class AdzunaFetcher(BaseJobFetcher):
                 is_remote=is_remote,
                 direct_url=direct_url,
                 salary=salary_info,
-                description_summary=summary,
+                description_summary=build_description_summary(cleaned_desc),
                 description_full=cleaned_desc,
-                published_at=item.get("created"),
-                updated_at=item.get("created"),
+                published_at=published_at,
+                updated_at=published_at,
             )
         except Exception as e:
-            logger.warning(f"[{self.name}] Ошибка разбора вакансии: {e}")
+            logger.debug(f"[{self.name}] Ошибка разбора вакансии: {e}")
             return None

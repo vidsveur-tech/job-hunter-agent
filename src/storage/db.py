@@ -1,11 +1,12 @@
 import json
 import sqlite3
-from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from contextlib import contextmanager
 from datetime import datetime
+from pathlib import Path
+from typing import Dict, Iterator, List, Optional, Tuple
 
+from src.models.geo import classify_region
 from src.models.job import JobPosting, JobStatus, SalaryInfo
-from src.services.scorer import classify_region
 
 
 class JobDatabase:
@@ -15,12 +16,26 @@ class JobDatabase:
         self._init_db()
 
     def _get_connection(self) -> sqlite3.Connection:
-        conn = sqlite3.connect(self.db_path)
+        conn = sqlite3.connect(self.db_path, timeout=5.0)
         conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA journal_mode=WAL;")
+        conn.execute("PRAGMA busy_timeout=5000;")
         return conn
 
+    @contextmanager
+    def _connection(self) -> Iterator[sqlite3.Connection]:
+        conn = self._get_connection()
+        try:
+            yield conn
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+
     def _init_db(self):
-        with self._get_connection() as conn:
+        with self._connection() as conn:
             cursor = conn.cursor()
             cursor.execute("""
                 CREATE TABLE IF NOT EXISTS jobs (
@@ -55,47 +70,28 @@ class JobDatabase:
                     official_url_status TEXT DEFAULT 'unchecked'
                 )
             """)
+
+            # Автоматическая миграция новых колонок для существующих БД
+            migrations = [
+                ("region_category", "TEXT DEFAULT 'global'"),
+                ("region_label", "TEXT DEFAULT '🌐 Global Remote'"),
+                ("applied_url", "TEXT DEFAULT ''"),
+                ("domain", "TEXT DEFAULT ''"),
+                ("source_url", "TEXT DEFAULT ''"),
+                ("official_url", "TEXT DEFAULT ''"),
+                ("official_url_status", "TEXT DEFAULT 'unchecked'"),
+            ]
+            cursor.execute("PRAGMA table_info(jobs)")
+            existing_columns = {row["name"] for row in cursor.fetchall()}
+            for column_name, column_def in migrations:
+                if column_name not in existing_columns:
+                    cursor.execute(f"ALTER TABLE jobs ADD COLUMN {column_name} {column_def}")
+
             cursor.execute("CREATE INDEX IF NOT EXISTS idx_jobs_source ON jobs(source)")
             cursor.execute("CREATE INDEX IF NOT EXISTS idx_jobs_status ON jobs(status)")
             cursor.execute("CREATE INDEX IF NOT EXISTS idx_jobs_match_score ON jobs(match_score)")
-
-            # Автоматическая миграция новых колонок для существующих БД
-            try:
-                cursor.execute("ALTER TABLE jobs ADD COLUMN region_category TEXT DEFAULT 'global'")
-            except sqlite3.OperationalError:
-                pass
-
-            try:
-                cursor.execute("ALTER TABLE jobs ADD COLUMN region_label TEXT DEFAULT '🌐 Global Remote'")
-            except sqlite3.OperationalError:
-                pass
-
-            try:
-                cursor.execute("ALTER TABLE jobs ADD COLUMN applied_url TEXT DEFAULT ''")
-            except sqlite3.OperationalError:
-                pass
-
-            try:
-                cursor.execute("ALTER TABLE jobs ADD COLUMN domain TEXT DEFAULT ''")
-            except sqlite3.OperationalError:
-                pass
-
-            try:
-                cursor.execute("ALTER TABLE jobs ADD COLUMN source_url TEXT DEFAULT ''")
-            except sqlite3.OperationalError:
-                pass
-
-            try:
-                cursor.execute("ALTER TABLE jobs ADD COLUMN official_url TEXT DEFAULT ''")
-            except sqlite3.OperationalError:
-                pass
-
-            try:
-                cursor.execute("ALTER TABLE jobs ADD COLUMN official_url_status TEXT DEFAULT 'unchecked'")
-            except sqlite3.OperationalError:
-                pass
-
-            conn.commit()
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_jobs_published_at ON jobs(published_at)")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_jobs_official_url_status ON jobs(official_url_status)")
 
     def _row_to_job(self, row: sqlite3.Row) -> JobPosting:
         keys = row.keys()
@@ -148,7 +144,7 @@ class JobDatabase:
         )
 
     def get_job(self, job_id: str) -> Optional[JobPosting]:
-        with self._get_connection() as conn:
+        with self._connection() as conn:
             cursor = conn.cursor()
             cursor.execute("SELECT * FROM jobs WHERE id = ?", (job_id,))
             row = cursor.fetchone()
@@ -157,15 +153,17 @@ class JobDatabase:
             return None
 
     def get_all_jobs(self, order_by_score: bool = True, min_score: int = 1) -> List[JobPosting]:
-        where_clause = f"WHERE match_score >= {min_score}" if min_score > 0 else ""
         order = "ORDER BY match_score DESC, published_at DESC" if order_by_score else "ORDER BY published_at DESC"
-        with self._get_connection() as conn:
+        with self._connection() as conn:
             cursor = conn.cursor()
-            cursor.execute(f"SELECT * FROM jobs {where_clause} {order}")
+            if min_score > 0:
+                cursor.execute(f"SELECT * FROM jobs WHERE match_score >= ? {order}", (min_score,))
+            else:
+                cursor.execute(f"SELECT * FROM jobs {order}")
             return [self._row_to_job(r) for r in cursor.fetchall()]
 
     def get_jobs_by_status(self, status: JobStatus) -> List[JobPosting]:
-        with self._get_connection() as conn:
+        with self._connection() as conn:
             cursor = conn.cursor()
             cursor.execute("SELECT * FROM jobs WHERE status = ? ORDER BY match_score DESC", (status.value,))
             return [self._row_to_job(r) for r in cursor.fetchall()]
@@ -175,7 +173,7 @@ class JobDatabase:
         Ищет вакансии по точному ID или подстроке в названии компании/должности.
         """
         clean_q = query.strip()
-        with self._get_connection() as conn:
+        with self._connection() as conn:
             cursor = conn.cursor()
             cursor.execute("SELECT * FROM jobs WHERE id = ?", (clean_q,))
             rows = cursor.fetchall()
@@ -193,15 +191,18 @@ class JobDatabase:
         Сохраняет вакансию в БД или обновляет существующую.
         Возвращает: (job, is_new, is_updated)
         """
-        existing = self.get_job(job.id)
         now_str = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
 
-        if not existing:
-            # Новая вакансия
-            job.status_flag = "[🔥 NEW]"
-            job.first_seen_at = now_str
-            with self._get_connection() as conn:
-                cursor = conn.cursor()
+        with self._connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("SELECT * FROM jobs WHERE id = ?", (job.id,))
+            row = cursor.fetchone()
+            existing = self._row_to_job(row) if row else None
+
+            if not existing:
+                # Новая вакансия
+                job.status_flag = "[🔥 NEW]"
+                job.first_seen_at = now_str
                 cursor.execute("""
                     INSERT INTO jobs (
                         id, external_id, source, title, company, location, is_remote,
@@ -224,30 +225,27 @@ class JobDatabase:
                     job.status.value, job.custom_notes, job.applied_url, job.region_category, job.region_label,
                     job.domain or ""
                 ))
-                conn.commit()
-            return job, True, False
-        else:
-            # Сохраняем пользовательский статус и заметки
-            job.status = existing.status
-            job.custom_notes = existing.custom_notes or job.custom_notes
-            job.applied_url = existing.applied_url or job.applied_url
-            job.first_seen_at = existing.first_seen_at
-            job.domain = job.domain or existing.domain
-            job.source_url = job.source_url or existing.source_url or job.direct_url
-            if (job.official_url_status or "unchecked") == "unchecked" and not job.official_url:
-                job.official_url = existing.official_url
-                job.official_url_status = existing.official_url_status
-
-            # Проверяем, обновилась ли вакансия
-            is_updated = False
-            if job.updated_at and existing.updated_at and job.updated_at > existing.updated_at:
-                is_updated = True
-                job.status_flag = "[🔄 REPOSTED / UPDATED]"
+                return job, True, False
             else:
-                job.status_flag = ""
+                # Сохраняем пользовательский статус и заметки
+                job.status = existing.status
+                job.custom_notes = existing.custom_notes or job.custom_notes
+                job.applied_url = existing.applied_url or job.applied_url
+                job.first_seen_at = existing.first_seen_at
+                job.domain = job.domain or existing.domain
+                job.source_url = job.source_url or existing.source_url or job.direct_url
+                if (job.official_url_status or "unchecked") == "unchecked" and not job.official_url:
+                    job.official_url = existing.official_url
+                    job.official_url_status = existing.official_url_status
 
-            with self._get_connection() as conn:
-                cursor = conn.cursor()
+                # Проверяем, обновилась ли вакансия
+                is_updated = False
+                if job.updated_at and existing.updated_at and job.updated_at > existing.updated_at:
+                    is_updated = True
+                    job.status_flag = "[🔄 REPOSTED / UPDATED]"
+                else:
+                    job.status_flag = ""
+
                 cursor.execute("""
                     UPDATE jobs SET
                         title = ?, company = ?, location = ?, is_remote = ?, direct_url = ?,
@@ -267,21 +265,19 @@ class JobDatabase:
                     job.description_full, job.published_at, job.updated_at,
                     job.region_category, job.region_label, job.domain or "", job.id
                 ))
-                conn.commit()
-            return job, False, is_updated
+                return job, False, is_updated
 
     def update_official_link(self, job_id: str, official_url: Optional[str], status: str) -> None:
         """Обновляет официальную ссылку работодателя/ATS и статус её проверки."""
-        with self._get_connection() as conn:
+        with self._connection() as conn:
             cursor = conn.cursor()
             cursor.execute(
                 "UPDATE jobs SET official_url = ?, official_url_status = ? WHERE id = ?",
                 (official_url or "", status, job_id),
             )
-            conn.commit()
 
     def update_status_and_notes(self, job_id: str, status: JobStatus, custom_notes: Optional[str] = None, applied_url: Optional[str] = None):
-        with self._get_connection() as conn:
+        with self._connection() as conn:
             cursor = conn.cursor()
             updates = ["status = ?"]
             params = [status.value]
@@ -293,56 +289,46 @@ class JobDatabase:
                 params.append(applied_url)
             params.append(job_id)
             cursor.execute(f"UPDATE jobs SET {', '.join(updates)} WHERE id = ?", tuple(params))
-            conn.commit()
 
     def delete_job(self, job_id: str) -> bool:
         """Удаляет вакансию по ID из базы данных."""
-        with self._get_connection() as conn:
+        with self._connection() as conn:
             cursor = conn.cursor()
             cursor.execute("DELETE FROM jobs WHERE id = ?", (job_id,))
-            conn.commit()
             return cursor.rowcount > 0
-
-    def purge_blacklisted_jobs(self, scorer) -> int:
-        """
-        ВАЖНО (Zero Data Loss): Вакансии НЕ удаляются из базы данных,
-        так как все данные и история сохраняются для последующей аналитики и воронки.
-        Возвращает 0.
-        """
-        return 0
 
     def rescore_all_jobs(self, scorer) -> int:
         """
         Пересчитывает Match Score, навыки и регионы для всех вакансий в БД.
         """
-        all_jobs = self.get_all_jobs(order_by_score=False, min_score=0)
-        updated_count = 0
-        for job in all_jobs:
-            scored_job = scorer.score_job(job)
-            with self._get_connection() as conn:
-                cursor = conn.cursor()
-                cursor.execute("""
-                    UPDATE jobs SET
-                        match_score = ?,
-                        matched_skills = ?,
-                        missing_skills = ?,
-                        region_category = ?,
-                        region_label = ?
-                    WHERE id = ?
-                """, (
+        with self._connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("SELECT * FROM jobs ORDER BY published_at DESC")
+            all_jobs = [self._row_to_job(r) for r in cursor.fetchall()]
+            updates = []
+            for job in all_jobs:
+                scored_job = scorer.score_job(job)
+                updates.append((
                     scored_job.match_score,
                     json.dumps(scored_job.matched_skills, ensure_ascii=False),
                     json.dumps(scored_job.missing_skills, ensure_ascii=False),
                     scored_job.region_category,
                     scored_job.region_label,
-                    scored_job.id
+                    scored_job.id,
                 ))
-                conn.commit()
-                updated_count += 1
-        return updated_count
+            cursor.executemany("""
+                UPDATE jobs SET
+                    match_score = ?,
+                    matched_skills = ?,
+                    missing_skills = ?,
+                    region_category = ?,
+                    region_label = ?
+                WHERE id = ?
+            """, updates)
+            return len(updates)
 
     def get_stats(self, min_score: int = 1) -> Dict[str, int]:
-        with self._get_connection() as conn:
+        with self._connection() as conn:
             cursor = conn.cursor()
             where_clause = "WHERE match_score >= ?" if min_score > 0 else ""
             params = (min_score,) if min_score > 0 else ()
@@ -352,4 +338,39 @@ class JobDatabase:
             total = cursor.fetchone()[0]
             counts["total"] = total
             return counts
+
+    def backup_database(self, backup_dir: Optional[Path] = None, keep: int = 7) -> Optional[Path]:
+        """
+        Создаёт не более одного ежедневного бэкапа (jobs_YYYYMMDD.db) через SQLite Online Backup API
+        и ротирует старые бэкапы, оставляя последние `keep` файлов.
+        """
+        if not self.db_path.exists():
+            return None
+
+        target_dir = Path(backup_dir) if backup_dir is not None else self.db_path.parent / "backup"
+        target_dir.mkdir(parents=True, exist_ok=True)
+
+        today_str = datetime.utcnow().strftime("%Y%m%d")
+        backup_path = target_dir / f"jobs_{today_str}.db"
+
+        if not backup_path.exists():
+            tmp_path = target_dir / f".jobs_{today_str}.db.tmp"
+            with self._connection() as src_conn:
+                dst_conn = sqlite3.connect(tmp_path)
+                try:
+                    src_conn.backup(dst_conn)
+                except Exception:
+                    dst_conn.close()
+                    tmp_path.unlink(missing_ok=True)
+                    raise
+                else:
+                    dst_conn.close()
+            tmp_path.replace(backup_path)
+
+        if keep > 0:
+            backups = sorted(target_dir.glob("jobs_*.db"))
+            for old_backup in backups[:-keep]:
+                old_backup.unlink(missing_ok=True)
+
+        return backup_path
 

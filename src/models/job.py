@@ -2,6 +2,7 @@ import hashlib
 from datetime import datetime
 from enum import Enum
 from typing import List, Optional
+
 from pydantic import BaseModel, Field
 
 
@@ -116,10 +117,9 @@ class JobStatus(str, Enum):
             "не хочу", "нехочу", "не нужен", "не нужно", "отклик не нужен",
             "не понравилось", "без отклика", "без отлика", "не it", "не айти", "а я нет"
         ]
-        if any(w in notes_lower for w in archived_markers):
-            # Но если пользователь явно написал "Отправила резюме", то отправка в приоритете
-            if not is_applied_action:
-                return cls.ARCHIVED
+        # Но если пользователь явно написал "Отправила резюме", то отправка в приоритете
+        if any(w in notes_lower for w in archived_markers) and not is_applied_action:
+            return cls.ARCHIVED
 
         # 6. Отложенные (на потом, позже, отложить)
         postponed_markers = [

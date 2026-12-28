@@ -1,14 +1,13 @@
-import pytest
-from src.fetchers.hh import HeadHunterFetcher
+from src.fetchers.ashby import AshbyFetcher
 from src.fetchers.epam import EPAMFetcher
-from src.fetchers.miro import MiroFetcher
+from src.fetchers.greenhouse import GreenhouseFetcher
+from src.fetchers.hh import HeadHunterFetcher
 from src.fetchers.jetbrains import JetBrainsFetcher
 from src.fetchers.lever import LeverFetcher
-from src.fetchers.greenhouse import GreenhouseFetcher
-from src.fetchers.ashby import AshbyFetcher
+from src.fetchers.miro import MiroFetcher
+from src.fetchers.recruitee import RecruiteeFetcher
 from src.fetchers.teamtailor import TeamtailorFetcher
 from src.fetchers.workable import WorkableFetcher
-from src.fetchers.recruitee import RecruiteeFetcher
 from src.models.config_models import ATSBoardConfig, SearchProfile
 
 
@@ -107,6 +106,7 @@ def test_epam_parser():
     assert "Kazakhstan" in job.location
     assert job.is_remote is True
     assert "https://careers.epam.com/en/vacancy/lead-test-automation-engineer-in-python" in job.direct_url
+    assert job.description_full is not None
     assert "Python automation expertise" in job.description_full
 
 
@@ -137,6 +137,7 @@ def test_jetbrains_parser():
     assert "Armenia" in job.location
     assert job.is_remote is True
     assert "https://job-boards.eu.greenhouse.io/jetbrains/jobs/4947673101" in job.direct_url
+    assert job.description_full is not None
     assert "IntelliJ IDEA" in job.description_full
 
 
@@ -165,6 +166,7 @@ def test_lever_parser():
     assert job.company == "Examplecorp"
     assert job.direct_url == "https://jobs.lever.co/examplecorp/lever-12345/apply"
     assert job.is_remote is True
+    assert job.description_full is not None
     assert "Playwright" in job.description_full
     assert fetcher._extract_slug(ATSBoardConfig(slug="spotify")) == "spotify"
     assert fetcher._extract_slug({"slug": "acme"}) == "acme"
@@ -188,6 +190,7 @@ def test_miro_parser():
     assert job.external_id == "8690732002"
     assert job.company == "Miro"
     assert job.is_remote is True
+    assert job.description_full is not None
     assert "Playwright" in job.description_full
 
     onsite_item = dict(raw_item, location={"name": "Amsterdam"})
@@ -215,6 +218,7 @@ def test_greenhouse_parser():
     assert job.domain == "crypto"
     assert job.direct_url == "https://boards.greenhouse.io/bybit/jobs/998877"
     assert job.is_remote is True
+    assert job.description_full is not None
     assert "API testing skills" in job.description_full
     assert job.custom_notes == note
 
@@ -256,6 +260,7 @@ def test_ashby_parser():
     assert job.salary.from_amount == 150000
     assert job.salary.to_amount == 200000
     assert job.salary.currency == "USD"
+    assert job.description_full is not None
     assert "automation team" in job.description_full
 
     # Проверка фильтрации скрытых вакансий (isListed == False)
@@ -312,6 +317,7 @@ def test_teamtailor_parser():
     assert job.is_remote is True
     assert "Warsaw, Poland" in job.location
     assert job.direct_url == "https://miracare.na.teamtailor.com/jobs/12345-senior-qa-automation-engineer"
+    assert job.description_full is not None
     assert "Playwright" in job.description_full
     assert "Engineering" in job.description_full
     assert job.custom_notes == note
@@ -352,6 +358,7 @@ def test_workable_parser():
     assert job.is_remote is True
     assert "Singapore" in job.location
     assert job.direct_url == "https://apply.workable.com/hermeneutic/j/F9A3CB9BFD/"
+    assert job.description_full is not None
     assert "Playwright" in job.description_full
     assert job.custom_notes == note
 
@@ -391,6 +398,7 @@ def test_recruitee_parser():
     assert job.location == "United Kingdom (Remote)"
     assert job.direct_url == "https://hardrockdigital.recruitee.com/o/qa-automation-engineer-quantitative-sports"
     assert job.domain == "igaming"
+    assert job.description_full is not None
     assert "Python" in job.description_full
 
     us_item = dict(raw_item, id=2861174, country="United States")

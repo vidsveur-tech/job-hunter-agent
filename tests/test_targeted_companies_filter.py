@@ -1,12 +1,61 @@
 import pytest
-from src.config import load_search_profile
-from src.models.job import JobPosting, SalaryInfo
+
+from src.models.config_models import (
+    BlacklistConfig,
+    KeywordsConfig,
+    SearchProfile,
+    SkillsConfig,
+    TimezonesConfig,
+    WorkFormatConfig,
+)
+from src.models.job import JobPosting
 from src.services.scorer import JobScorer
 
 
 @pytest.fixture
 def scorer():
-    profile = load_search_profile()
+    profile = SearchProfile(
+        keywords=KeywordsConfig(
+            mandatory_any=[
+                "QA",
+                "Quality Assurance",
+                "Quality Engineer",
+                "Test Engineer",
+                "Test Automation",
+                "AQA",
+                "SDET",
+                "Тестировщик",
+            ],
+            role_modifiers=["engineer", "automation", "architect", "senior", "middle"],
+        ),
+        work_format=WorkFormatConfig(remote_only=True),
+        target_regions=["Kazakhstan", "Europe", "UK", "Worldwide Remote"],
+        excluded_regions=[
+            "Russia",
+            "Россия",
+            "РФ",
+            "Russian Federation",
+            "USA",
+            "US",
+            "United States",
+            "Canada",
+            "LATAM",
+        ],
+        timezones=TimezonesConfig(
+            min_utc=0,
+            max_utc=12,
+            ideal_min_utc=5,
+            ideal_max_utc=12,
+            strict_filter=True,
+        ),
+        skills=SkillsConfig(
+            primary=["Python", "Playwright", "API"],
+            secondary=["Docker", "Pytest", "CI/CD", "Allure", "Jira", "SQL"],
+        ),
+        blacklist=BlacklistConfig(
+            companies=["IgniteTech"],
+        ),
+    )
     return JobScorer(profile)
 
 

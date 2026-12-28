@@ -1,5 +1,5 @@
 import re
-from typing import Optional
+
 from src.models.job import JobPosting
 
 

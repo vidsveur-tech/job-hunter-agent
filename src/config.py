@@ -1,6 +1,7 @@
 import os
 from pathlib import Path
 from typing import Dict, Optional
+
 import yaml
 from dotenv import load_dotenv
 from pydantic import BaseModel, Field
@@ -13,29 +14,57 @@ load_dotenv()
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 
+def _resolve_env_path(env_var: str, default: Path) -> Path:
+    """Возвращает путь из переменной окружения (относительно PROJECT_ROOT) или дефолт."""
+    raw = (os.getenv(env_var) or "").strip()
+    if not raw:
+        return default
+    path = Path(raw)
+    return path if path.is_absolute() else PROJECT_ROOT / path
+
+
 class AppSettings(BaseModel):
     # Пути
     project_root: Path = PROJECT_ROOT
-    config_path: Path = PROJECT_ROOT / "config" / "search_profile.yaml"
+    config_path: Path = Field(
+        default_factory=lambda: _resolve_env_path(
+            "SEARCH_PROFILE_PATH", PROJECT_ROOT / "config" / "search_profile.yaml"
+        )
+    )
     contacts_path: Path = PROJECT_ROOT / "config" / "company_contacts.local.yaml"
-    resume_path: Path = PROJECT_ROOT / "config" / "user_resume.md"
-    db_path: Path = PROJECT_ROOT / "data" / "jobs.db"
+    resume_path: Path = Field(
+        default_factory=lambda: _resolve_env_path(
+            "USER_RESUME_PATH", PROJECT_ROOT / "config" / "user_resume.md"
+        )
+    )
+    db_path: Path = Field(
+        default_factory=lambda: _resolve_env_path(
+            "DATABASE_PATH", PROJECT_ROOT / "data" / "jobs.db"
+        )
+    )
     templates_dir: Path = PROJECT_ROOT / "src" / "templates"
-    
+
+    # Логирование
+    log_level: str = Field(default_factory=lambda: (os.getenv("LOG_LEVEL") or "INFO").strip().upper())
+
     # API ключи (опциональные)
-    rapidapi_key: Optional[str] = Field(default_factory=lambda: os.getenv("RAPIDAPI_KEY"))
-    adzuna_app_id: Optional[str] = Field(default_factory=lambda: os.getenv("ADZUNA_APP_ID"))
-    adzuna_app_key: Optional[str] = Field(default_factory=lambda: os.getenv("ADZUNA_APP_KEY"))
-    jooble_api_key: Optional[str] = Field(default_factory=lambda: os.getenv("JOOBLE_API_KEY"))
+    hh_access_token: Optional[str] = Field(default_factory=lambda: os.getenv("HH_ACCESS_TOKEN") or None)
+    rapidapi_key: Optional[str] = Field(default_factory=lambda: os.getenv("RAPIDAPI_KEY") or None)
+    adzuna_app_id: Optional[str] = Field(default_factory=lambda: os.getenv("ADZUNA_APP_ID") or None)
+    adzuna_app_key: Optional[str] = Field(default_factory=lambda: os.getenv("ADZUNA_APP_KEY") or None)
+    jooble_api_key: Optional[str] = Field(default_factory=lambda: os.getenv("JOOBLE_API_KEY") or None)
 
     # Настройки HTTP-клиента
     http_timeout: float = 20.0
-    user_agent: str = "JobHunterAgent/1.0 (QA Automation Job Searcher; mailto:contact@example.com)"
+    user_agent: str = "JobHunter/1.0 (personal job aggregator)"
+
+
+settings = AppSettings()
 
 
 def load_company_contacts(contacts_file: Optional[Path] = None) -> Dict[str, str]:
     """Загружает приватные заметки/контакты рекрутеров из локального YAML (в .gitignore)."""
-    path = contacts_file or (PROJECT_ROOT / "config" / "company_contacts.local.yaml")
+    path = contacts_file or settings.contacts_path
     if not path.exists():
         return {}
 
@@ -53,14 +82,11 @@ def load_company_contacts(contacts_file: Optional[Path] = None) -> Dict[str, str
 def _apply_company_contacts(profile: SearchProfile, contacts: Dict[str, str]) -> None:
     if not contacts:
         return
-    for attr in ("lever", "greenhouse", "ashby", "teamtailor"):
+    for attr in ("lever", "greenhouse", "ashby", "teamtailor", "workable", "recruitee"):
         boards = getattr(profile.ats, attr, [])
         updated = []
         for entry in boards:
-            if isinstance(entry, str):
-                board = ATSBoardConfig(slug=entry)
-            else:
-                board = entry
+            board = ATSBoardConfig(slug=entry) if isinstance(entry, str) else entry
             if not board.notes:
                 note = contacts.get(board.slug.lower()) or (
                     contacts.get(board.name.lower()) if board.name else None
@@ -76,7 +102,7 @@ def load_search_profile(
     contacts_file: Optional[Path] = None,
 ) -> SearchProfile:
     """Загружает и валидирует поисковый профиль из YAML файла, подмешивая локальные контакты."""
-    path = config_file or (PROJECT_ROOT / "config" / "search_profile.yaml")
+    path = config_file or settings.config_path
     if not path.exists():
         raise FileNotFoundError(f"Конфигурационный файл не найден: {path}")
 
@@ -93,11 +119,8 @@ def load_search_profile(
 
 def load_user_resume(resume_file: Optional[Path] = None) -> str:
     """Загружает текст резюме из markdown файла."""
-    path = resume_file or (PROJECT_ROOT / "config" / "user_resume.md")
+    path = resume_file or settings.resume_path
     if not path.exists():
         return ""
     with open(path, "r", encoding="utf-8") as f:
         return f.read()
-
-
-settings = AppSettings()

@@ -63,6 +63,7 @@ async def check_job_link(
     try:
         resp = await client.get(url)
     except Exception as exc:
+        logger.debug("Link check error for %s: %s (%s)", url, type(exc).__name__, exc)
         return LinkCheckResult(job=job, state="unknown", reason=f"ошибка сети: {type(exc).__name__}")
 
     if resp.status_code in (404, 410):

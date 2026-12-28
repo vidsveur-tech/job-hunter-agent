@@ -1,10 +1,18 @@
 import logging
 from typing import List, Optional
 
+import httpx
+
 from src.config import settings
-from src.fetchers.base import BaseJobFetcher, clean_html
+from src.fetchers.base import (
+    BaseJobFetcher,
+    build_salary_info,
+    clean_html,
+    detect_remote,
+    normalize_published_at,
+)
 from src.models.config_models import SearchProfile
-from src.models.job import JobPosting, SalaryInfo
+from src.models.job import JobPosting
 
 logger = logging.getLogger("job_hunter.fetchers.jooble")
 
@@ -54,16 +62,19 @@ class JoobleFetcher(BaseJobFetcher):
                         "location": location,
                         "page": "1",
                     }
-                    response = await client.post(
+                    response = await self.request_with_retry(
+                        client,
+                        "POST",
                         url,
                         json=payload,
                         headers={"Content-Type": "application/json"},
                         timeout=20.0,
                     )
                     if response.status_code != 200:
+                        safe_body = response.text[:150].replace(self.api_key, "***") if self.api_key else response.text[:150]
                         logger.warning(
                             f"[{self.name}] Ошибка API ({keywords}, {location}) "
-                            f"{response.status_code}: {response.text[:150]}"
+                            f"{response.status_code}: {safe_body}"
                         )
                         continue
 
@@ -74,8 +85,14 @@ class JoobleFetcher(BaseJobFetcher):
                             seen_ids.add(job.external_id)
                             jobs.append(job)
 
-        except Exception as e:
-            logger.error(f"[{self.name}] Исключение при запросе: {e}", exc_info=True)
+        except httpx.HTTPStatusError as e:
+            msg = f"[{self.name}] Ошибка HTTP {e.response.status_code} ({type(e).__name__})"
+            logger.error(msg)
+            raise httpx.HTTPError(msg) from None
+        except httpx.HTTPError as e:
+            msg = f"[{self.name}] Сетевая ошибка ({type(e).__name__})"
+            logger.error(msg)
+            raise httpx.HTTPError(msg) from None
 
         logger.info(f"[{self.name}] Найдено вакансий: {len(jobs)}")
         return jobs
@@ -92,16 +109,11 @@ class JoobleFetcher(BaseJobFetcher):
             location = (item.get("location") or "Remote").strip()
             snippet = clean_html(item.get("snippet") or "")
             raw_salary = (item.get("salary") or "").strip()
-            salary_info = SalaryInfo(raw=raw_salary if raw_salary else "Не указана")
-
-            full_text = f"{title} {location} {snippet}".lower()
-            is_remote = any(
-                w in full_text
-                for w in ("remote", "удален", "удалён", "work from home", "wfh", "anywhere")
-            )
+            salary_info = build_salary_info(raw=raw_salary or "Не указана")
+            is_remote = detect_remote(location, title=title, description=snippet)
 
             summary = [snippet[:250]] if snippet else ["Смотрите подробное описание по ссылке."]
-            updated = item.get("updated")
+            updated = normalize_published_at(item.get("updated"))
 
             return JobPosting(
                 external_id=job_id,
@@ -118,5 +130,5 @@ class JoobleFetcher(BaseJobFetcher):
                 updated_at=updated,
             )
         except Exception as e:
-            logger.warning(f"[{self.name}] Ошибка разбора вакансии: {e}")
+            logger.debug(f"[{self.name}] Ошибка разбора вакансии: {e}")
             return None

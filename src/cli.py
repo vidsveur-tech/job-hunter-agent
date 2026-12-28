@@ -1,40 +1,40 @@
 import asyncio
 import logging
+import os
+import re
 from collections import Counter
 from datetime import datetime
 from pathlib import Path
-from typing import List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
+
 import typer
 from rich.console import Console
-from rich.table import Table
 from rich.panel import Panel
+from rich.table import Table
 
-from src.config import settings, load_search_profile, load_user_resume
+from src.config import load_search_profile, load_user_resume, settings
 from src.fetchers import (
-    HeadHunterFetcher,
-    EPAMFetcher,
-    MiroFetcher,
-    JetBrainsFetcher,
-    LeverFetcher,
-    GreenhouseFetcher,
+    ActiveJobsDBFetcher,
+    AdzunaFetcher,
+    ArbeitnowFetcher,
     AshbyFetcher,
+    EPAMFetcher,
+    GreenhouseFetcher,
+    HeadHunterFetcher,
+    HimalayasFetcher,
+    JetBrainsFetcher,
+    JobicyFetcher,
+    JoobleFetcher,
+    JSearchFetcher,
+    LeverFetcher,
+    LinkedInRapidAPIFetcher,
+    MiroFetcher,
+    RecruiteeFetcher,
+    RemoteOKFetcher,
     TeamtailorFetcher,
     WorkableFetcher,
-    RecruiteeFetcher,
-    JobicyFetcher,
-    HimalayasFetcher,
-    RemoteOKFetcher,
-    ArbeitnowFetcher,
-    AdzunaFetcher,
-    JSearchFetcher,
-    ActiveJobsDBFetcher,
-    LinkedInRapidAPIFetcher,
-    JoobleFetcher,
 )
 from src.models.job import JobPosting, JobStatus
-from src.services.scorer import JobScorer
-from src.services.tracker import JobTrackerService
-from src.services.reporter import JobReporter
 from src.services.cover_letter import CoverLetterService
 from src.services.link_checker import (
     ACTIVE_CHECK_STATUSES,
@@ -45,9 +45,87 @@ from src.services.official_link_finder import (
     OfficialLinkResult,
     find_official_links_for_jobs,
 )
+from src.services.reporter import JobReporter
+from src.services.scorer import JobScorer
+from src.services.tracker import JobTrackerService
 from src.storage.db import JobDatabase
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
+_SECRET_ENV_NAMES = (
+    "JOOBLE_API_KEY",
+    "ADZUNA_APP_ID",
+    "ADZUNA_APP_KEY",
+    "RAPIDAPI_KEY",
+    "HH_ACCESS_TOKEN",
+)
+_QUERY_SECRET_RE = re.compile(r"(?i)(app_id|app_key)=([^&\s'\"`]+)")
+_JOOBLE_PATH_KEY_RE = re.compile(r"(https?://jooble\.org/api/)([^/\s'\"?]+)", re.IGNORECASE)
+
+
+class SecretRedactingFilter(logging.Filter):
+    """Редактирует API-ключи и чувствительные query/path параметры из логов и traceback."""
+
+    def __init__(self, extra_secrets: Optional[List[str]] = None):
+        super().__init__()
+        self._extra_secrets = [s for s in (extra_secrets or []) if s]
+
+    def _collect_secrets(self) -> List[str]:
+        secrets = list(self._extra_secrets)
+        for env_name in _SECRET_ENV_NAMES:
+            val = (os.getenv(env_name) or "").strip()
+            if val:
+                secrets.append(val)
+        for attr in ("jooble_api_key", "adzuna_app_id", "adzuna_app_key", "rapidapi_key"):
+            val = (getattr(settings, attr, None) or "").strip()
+            if val:
+                secrets.append(val)
+        # Сортируем от длинных к коротким, чтобы избежать частичной подстановки
+        return sorted(set(secrets), key=len, reverse=True)
+
+    def redact(self, text: str) -> str:
+        if not text:
+            return text
+        sanitized = _QUERY_SECRET_RE.sub(r"\1=***", text)
+        sanitized = _JOOBLE_PATH_KEY_RE.sub(r"\1***", sanitized)
+        for secret in self._collect_secrets():
+            if secret in sanitized:
+                sanitized = sanitized.replace(secret, "***")
+        return sanitized
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        try:
+            formatted_msg = record.getMessage()
+            redacted_msg = self.redact(formatted_msg)
+            if redacted_msg != formatted_msg:
+                record.msg = redacted_msg
+                record.args = None
+
+            if record.exc_info and not record.exc_text:
+                formatter = logging.Formatter()
+                record.exc_text = formatter.formatException(record.exc_info)
+                record.exc_info = None
+
+            if record.exc_text:
+                record.exc_text = self.redact(record.exc_text)
+        except Exception:
+            pass
+        return True
+
+
+def _configure_logging() -> None:
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    logging.getLogger("httpcore").setLevel(logging.WARNING)
+
+    redacting_filter = SecretRedactingFilter()
+    root_logger = logging.getLogger()
+    if not any(isinstance(f, SecretRedactingFilter) for f in root_logger.filters):
+        root_logger.addFilter(redacting_filter)
+    for handler in root_logger.handlers:
+        if not any(isinstance(f, SecretRedactingFilter) for f in handler.filters):
+            handler.addFilter(redacting_filter)
+
+
+_configure_logging()
 logger = logging.getLogger("job_hunter")
 
 app = typer.Typer(help="🎯 Job Hunter Agent — автоматизированный поиск и трекинг QA / Automation вакансий.")
@@ -92,7 +170,7 @@ async def _fetch_all_jobs(profile) -> Tuple[List[JobPosting], List[Tuple[str, Op
     results = await asyncio.gather(*tasks, return_exceptions=True)
 
     all_jobs: List[JobPosting] = []
-    for name, res in zip(active_fetchers, results):
+    for name, res in zip(active_fetchers, results, strict=True):
         if isinstance(res, list):
             all_jobs.extend(res)
             source_stats.append((name, len(res), None))
@@ -104,36 +182,22 @@ async def _fetch_all_jobs(profile) -> Tuple[List[JobPosting], List[Tuple[str, Op
     return all_jobs, source_stats
 
 
-def _categorize_filter_reason(reason: str) -> str:
-    """Группирует текст причины отсева из JobScorer в понятную категорию."""
-    r = (reason or "").lower()
-    if "в черном списке" in r:
-        return "company_blacklist"
-    if "нет обязательных ключевых слов" in r:
-        return "mandatory_keyword"
-    if "стоп-слово в названии" in r:
-        return "stop_word_title"
-    if "исключенный регион" in r:
-        return "excluded_region"
-    if "стоп-фраза в описании" in r:
-        return "stop_word_desc"
-    if "часовой пояс" in r or "америка/utc-" in r:
-        return "america_timezone"
-    if "удален" in r or "гибрид" in r or "офис" in r or "формат работы" in r:
-        return "work_format_remote"
-    if "ссылка ведет" in r:
-        return "excluded_url"
-    if "переходный стек" in r:
-        return "migration_stack"
-    if "грейд" in r or "junior" in r or "intern" in r:
-        return "grade_junior"
-    if "язык" in r:
-        return "disallowed_language"
-    if "зарплат" in r:
-        return "salary_threshold"
-    if "устарела" in r:
-        return "stale"
-    return "other"
+FILTER_CODE_LABELS_RU: Dict[str, str] = {
+    "blacklist": "Компания в чёрном списке",
+    "mandatory_keyword": "Нет ключевых слов роли в названии",
+    "stop_word_title": "Стоп-слово в названии",
+    "stop_word_desc": "Стоп-фраза в описании",
+    "geo": "Исключённый регион",
+    "timezone": "Часовой пояс / Америка (UTC-)",
+    "format": "Формат работы (офис / гибрид)",
+    "excluded_url": "Ссылка на исключённый регион",
+    "migration_stack": "Непрофильный переходный стек",
+    "grade": "Грейд Junior / Intern",
+    "language": "Неподходящий язык автоматизации",
+    "salary": "Зарплата ниже порога",
+    "stale": "Устаревшая вакансия",
+    "low_or_zero_score": "Низкий или нулевой Match Score",
+}
 
 
 def _print_source_summary(source_stats: List[Tuple[str, Optional[int], Optional[str]]]) -> None:
@@ -162,8 +226,8 @@ def _print_filter_summary(reason_counts: Counter) -> None:
     table = Table(title="🧹 Причины отсева вакансий")
     table.add_column("Причина", style="yellow")
     table.add_column("Кол-во", justify="right", style="bold white")
-    for category, cnt in reason_counts.most_common():
-        table.add_row(category, str(cnt))
+    for code, cnt in reason_counts.most_common():
+        table.add_row(FILTER_CODE_LABELS_RU.get(code, code), str(cnt))
     console.print(table)
 
 
@@ -206,6 +270,99 @@ def _print_delta_jobs(section_title: str, jobs: List[JobPosting]) -> None:
         )
 
 
+def _refresh_reports(
+    db: JobDatabase,
+    tracker: Optional[JobTrackerService] = None,
+    reporter: Optional[JobReporter] = None,
+    *,
+    new_jobs: Optional[List[JobPosting]] = None,
+    updated_jobs: Optional[List[JobPosting]] = None,
+    include_html: bool = True,
+    include_md: bool = True,
+) -> Dict[str, Any]:
+    """Создает бэкап трекера и атомарно перегенерирует трекеры и дайджесты из БД."""
+    tracker = tracker or JobTrackerService(db, settings.project_root)
+    reporter = reporter or JobReporter()
+
+    all_stored_jobs = db.get_all_jobs(order_by_score=True)
+    stats = db.get_stats()
+
+    active_jobs = [j for j in all_stored_jobs if j.status not in (JobStatus.REJECTED, JobStatus.ARCHIVED)]
+    archived_jobs = [j for j in all_stored_jobs if j.status in (JobStatus.REJECTED, JobStatus.ARCHIVED)]
+    active_stats = {k: v for k, v in stats.items() if k not in ("rejected", "archived")}
+    active_stats["total"] = len(active_jobs)
+
+    # Всегда делаем резервную копию перед перезаписью job_tracker.md
+    tracker.backup_tracker_file()
+
+    tracker_path = reporter.generate_tracker_md(
+        active_jobs,
+        active_stats,
+        filename="job_tracker.md",
+        title="QA / Automation Job Tracker (Актуальные вакансии)",
+        is_active_only=True,
+    )
+    archive_path: Optional[Path] = None
+    if archived_jobs:
+        archive_path = reporter.generate_tracker_md(
+            archived_jobs,
+            stats,
+            filename="data/job_tracker_archive.md",
+            title="QA / Automation Job Tracker (Архив и отказы)",
+            is_active_only=False,
+        )
+
+    if new_jobs is None:
+        active_new = active_jobs
+        active_updated: List[JobPosting] = []
+        md_new_jobs = active_jobs
+    else:
+        stored_by_id = {j.id: j for j in all_stored_jobs}
+        active_new = [
+            stored_by_id.get(j.id, j)
+            for j in new_jobs
+            if stored_by_id.get(j.id, j).status not in (JobStatus.REJECTED, JobStatus.ARCHIVED)
+        ]
+        active_updated = [
+            stored_by_id.get(j.id, j)
+            for j in (updated_jobs or [])
+            if stored_by_id.get(j.id, j).status not in (JobStatus.REJECTED, JobStatus.ARCHIVED)
+        ]
+        md_new_jobs = active_new if active_new else active_jobs
+
+    digest_html_path: Optional[Path] = None
+    if include_html:
+        digest_html_path = reporter.generate_daily_digest_html(
+            active_jobs,
+            active_new,
+            active_updated,
+            len(active_jobs),
+            stats=active_stats,
+        )
+
+    digest_md_path: Optional[Path] = None
+    if include_md:
+        digest_md_path = reporter.generate_daily_digest_md(
+            md_new_jobs,
+            active_updated,
+            len(active_jobs),
+        )
+
+    return {
+        "all_jobs": all_stored_jobs,
+        "active_jobs": active_jobs,
+        "archived_jobs": archived_jobs,
+        "active_new": active_new,
+        "active_updated": active_updated,
+        "stats": stats,
+        "active_stats": active_stats,
+        "tracker_path": tracker_path,
+        "archive_path": archive_path,
+        "digest_html_path": digest_html_path,
+        "digest_md_path": digest_md_path,
+    }
+
+
 @app.command(name="run")
 def run_job_hunt(
     config_file: Optional[Path] = typer.Option(None, "--config", "-c", help="Путь к YAML-профилю поиска"),
@@ -234,12 +391,12 @@ def run_job_hunt(
     filtered_out = 0
     reason_counts: Counter = Counter()
     for j in raw_jobs:
-        is_blacklisted, reason = scorer.is_blacklisted(j)
-        if is_blacklisted:
+        filter_result = scorer.check_filter(j)
+        if filter_result.blocked:
             filtered_out += 1
-            reason_counts[_categorize_filter_reason(reason)] += 1
+            reason_counts[filter_result.code] += 1
             continue
-        scored = scorer.score_job(j)
+        scored = scorer.score_job(j, skip_filter=True)
         if scored.match_score > 0:
             scored_jobs.append(scored)
         else:
@@ -249,10 +406,7 @@ def run_job_hunt(
     console.print(f"[green]✓ Прошли скоринг и фильтры:[/green] {len(scored_jobs)} (отфильтровано: {filtered_out})")
     _print_filter_summary(reason_counts)
 
-    # 4. Очистка неактуальных и сохранение в БД
-    purged_count = db.purge_blacklisted_jobs(scorer)
-    if purged_count > 0:
-        console.print(f"[yellow]🧹 Удалено из базы устаревших/исключенных вакансий (Америка/стоп-слова):[/yellow] {purged_count}")
+    # 4. Сохранение в БД
     new_jobs, updated_jobs = tracker.process_and_store_jobs(scored_jobs)
 
     # 4.5 Проверка ссылок активных вакансий и авто-архивация закрытых на источнике
@@ -281,56 +435,24 @@ def run_job_hunt(
             db.update_official_link(res.job_id, res.official_url, res.status)
         _print_official_links_summary(official_results)
 
-    # 5. Получение актуального состояния всех вакансий
-    all_stored_jobs = db.get_all_jobs(order_by_score=True)
-    stats = db.get_stats()
-
-    active_jobs = [j for j in all_stored_jobs if j.status not in (JobStatus.REJECTED, JobStatus.ARCHIVED)]
-    archived_jobs = [j for j in all_stored_jobs if j.status in (JobStatus.REJECTED, JobStatus.ARCHIVED)]
-    active_stats = {k: v for k, v in stats.items() if k not in ("rejected", "archived")}
-    active_stats["total"] = len(active_jobs)
-
-    # 6. Генерация отчетов
-    tracker_path = reporter.generate_tracker_md(
-        active_jobs,
-        active_stats,
-        filename="job_tracker.md",
-        title="QA / Automation Job Tracker (Актуальные вакансии)",
-        is_active_only=True,
+    # 5-6. Бекап трекера и генерация отчетов
+    report = _refresh_reports(
+        db,
+        tracker=tracker,
+        reporter=reporter,
+        new_jobs=new_jobs,
+        updated_jobs=updated_jobs,
+        include_html=True,
+        include_md=not html_only,
     )
-    if archived_jobs:
-        reporter.generate_tracker_md(
-            archived_jobs,
-            stats,
-            filename="data/job_tracker_archive.md",
-            title="QA / Automation Job Tracker (Архив и отказы)",
-            is_active_only=False,
-        )
-
-    stored_by_id = {j.id: j for j in all_stored_jobs}
-    active_new = [
-        stored_by_id.get(j.id, j)
-        for j in new_jobs
-        if stored_by_id.get(j.id, j).status not in (JobStatus.REJECTED, JobStatus.ARCHIVED)
-    ]
-    active_updated = [
-        stored_by_id.get(j.id, j)
-        for j in updated_jobs
-        if stored_by_id.get(j.id, j).status not in (JobStatus.REJECTED, JobStatus.ARCHIVED)
-    ]
-
-    digest_html_path = reporter.generate_daily_digest_html(
-        active_jobs,
-        active_new,
-        active_updated,
-        len(active_jobs),
-        stats=active_stats,
-    )
-    digest_md_path = reporter.generate_daily_digest_md(
-        active_jobs if not active_new else active_new,
-        active_updated,
-        len(active_jobs),
-    )
+    stats = report["stats"]
+    active_jobs = report["active_jobs"]
+    archived_jobs = report["archived_jobs"]
+    active_new = report["active_new"]
+    active_updated = report["active_updated"]
+    tracker_path = report["tracker_path"]
+    digest_html_path = report["digest_html_path"]
+    digest_md_path = report["digest_md_path"]
 
     # Вывод результатов в консоль
     table = Table(title="📊 Итоги обработки вакансий")
@@ -349,9 +471,11 @@ def run_job_hunt(
     if not active_new and not active_updated:
         console.print("\n[dim]Новых и обновлённых вакансий за прогон не найдено.[/dim]")
 
-    console.print(f"\n[bold green]✓ Готово![/bold green]")
+    console.print("\n[bold green]✓ Готово![/bold green]")
     console.print(f"📄 Активный трекер вакансий: [cyan]{tracker_path}[/cyan]")
     console.print(f"🌐 HTML-дайджест: [cyan]digest.html[/cyan] (и {digest_html_path})")
+    if digest_md_path:
+        console.print(f"📝 MD-дайджест: [cyan]digest.md[/cyan] (и {digest_md_path})")
 
 
 @app.command(name="digest")
@@ -369,46 +493,26 @@ def generate_digest_command(
     # Сначала синхронизируем ручные заметки и статус из job_tracker.md в базу
     tracker.sync_existing_tracker_to_db()
 
-    purged_count = db.purge_blacklisted_jobs(scorer)
-    if purged_count > 0:
-        console.print(f"[yellow]🧹 Удалено из базы исключенных вакансий (Америка/стоп-слова):[/yellow] {purged_count}")
-
     rescored_count = db.rescore_all_jobs(scorer)
     console.print(f"[green]✓ Пересчитан скоринг и регионы для вакансий в базе:[/green] {rescored_count}")
 
-    all_jobs = db.get_all_jobs(order_by_score=True)
-    stats = db.get_stats()
-
-    active_jobs = [j for j in all_jobs if j.status not in (JobStatus.REJECTED, JobStatus.ARCHIVED)]
-    archived_jobs = [j for j in all_jobs if j.status in (JobStatus.REJECTED, JobStatus.ARCHIVED)]
-    active_stats = {k: v for k, v in stats.items() if k not in ("rejected", "archived")}
-    active_stats["total"] = len(active_jobs)
-
-    if format in ["md", "all"]:
-        md_p = reporter.generate_daily_digest_md(active_jobs, [], len(active_jobs))
-        console.print(f"[green]✓ MD-дайджест сгенерирован:[/green] digest.md (и {md_p})")
-
-    if format in ["html", "all"]:
-        html_p = reporter.generate_daily_digest_html(active_jobs, active_jobs, [], len(active_jobs), stats=active_stats)
-        console.print(f"[green]✓ HTML-дайджест сгенерирован:[/green] digest.html (и {html_p})")
-
-    tracker_p = reporter.generate_tracker_md(
-        active_jobs,
-        active_stats,
-        filename="job_tracker.md",
-        title="QA / Automation Job Tracker (Актуальные вакансии)",
-        is_active_only=True,
+    report = _refresh_reports(
+        db,
+        tracker=tracker,
+        reporter=reporter,
+        include_html=format in ["html", "all"],
+        include_md=format in ["md", "all"],
     )
-    if archived_jobs:
-        reporter.generate_tracker_md(
-            archived_jobs,
-            stats,
-            filename="data/job_tracker_archive.md",
-            title="QA / Automation Job Tracker (Архив и отказы)",
-            is_active_only=False,
-        )
+    active_jobs = report["active_jobs"]
+    archived_jobs = report["archived_jobs"]
 
-    console.print(f"[green]✓ Активный трекер обновлен:[/green] {tracker_p} ({len(active_jobs)} вакансий)")
+    if report["digest_md_path"]:
+        console.print(f"[green]✓ MD-дайджест сгенерирован:[/green] digest.md (и {report['digest_md_path']})")
+
+    if report["digest_html_path"]:
+        console.print(f"[green]✓ HTML-дайджест сгенерирован:[/green] digest.html (и {report['digest_html_path']})")
+
+    console.print(f"[green]✓ Активный трекер обновлен:[/green] {report['tracker_path']} ({len(active_jobs)} вакансий)")
     if archived_jobs:
         console.print(f"[cyan]✓ Архивный трекер обновлен:[/cyan] data/job_tracker_archive.md ({len(archived_jobs)} вакансий)")
 
@@ -447,7 +551,7 @@ def update_job_status_command(
 ):
     """Быстро обновляет статус и заметки по вакансии и мгновенно пересобирает активный трекер и digest.html."""
     db = JobDatabase(settings.db_path)
-    
+
     # 1. Поиск вакансии
     jobs = db.find_jobs_by_query(query)
     if not jobs:
@@ -491,33 +595,8 @@ def update_job_status_command(
 
     # 3. Перегенерация отчетов
     if not no_refresh:
-        reporter = JobReporter()
-        all_jobs = db.get_all_jobs(order_by_score=True)
-        stats = db.get_stats()
-        active_jobs = [j for j in all_jobs if j.status not in (JobStatus.REJECTED, JobStatus.ARCHIVED)]
-        archived_jobs = [j for j in all_jobs if j.status in (JobStatus.REJECTED, JobStatus.ARCHIVED)]
-        active_stats = {k: v for k, v in stats.items() if k not in ("rejected", "archived")}
-        active_stats["total"] = len(active_jobs)
-
-        reporter.generate_tracker_md(
-            active_jobs,
-            active_stats,
-            filename="job_tracker.md",
-            title="QA / Automation Job Tracker (Актуальные вакансии)",
-            is_active_only=True,
-        )
-        if archived_jobs:
-            reporter.generate_tracker_md(
-                archived_jobs,
-                stats,
-                filename="data/job_tracker_archive.md",
-                title="QA / Automation Job Tracker (Архив и отказы)",
-                is_active_only=False,
-            )
-        reporter.generate_daily_digest_html(
-            active_jobs, active_jobs, [], len(active_jobs), stats=active_stats
-        )
-        console.print(f"[cyan]✓ digest.html и job_tracker.md синхронизированы[/cyan]")
+        _refresh_reports(db, include_html=True, include_md=False)
+        console.print("[cyan]✓ digest.html и job_tracker.md синхронизированы[/cyan]")
 
 
 @app.command(name="check-links")
@@ -599,33 +678,7 @@ def find_official_links_command(
     for res in results:
         db.update_official_link(res.job_id, res.official_url, res.status)
 
-    reporter = JobReporter()
-    all_updated = db.get_all_jobs(order_by_score=True)
-    stats = db.get_stats()
-    active_jobs = [j for j in all_updated if j.status not in (JobStatus.REJECTED, JobStatus.ARCHIVED)]
-    archived_jobs = [j for j in all_updated if j.status in (JobStatus.REJECTED, JobStatus.ARCHIVED)]
-    active_stats = {k: v for k, v in stats.items() if k not in ("rejected", "archived")}
-    active_stats["total"] = len(active_jobs)
-
-    reporter.generate_tracker_md(
-        active_jobs,
-        active_stats,
-        filename="job_tracker.md",
-        title="QA / Automation Job Tracker (Актуальные вакансии)",
-        is_active_only=True,
-    )
-    if archived_jobs:
-        reporter.generate_tracker_md(
-            archived_jobs,
-            stats,
-            filename="data/job_tracker_archive.md",
-            title="QA / Automation Job Tracker (Архив и отказы)",
-            is_active_only=False,
-        )
-    reporter.generate_daily_digest_html(
-        active_jobs, active_jobs, [], len(active_jobs), stats=active_stats
-    )
-    reporter.generate_daily_digest_md(active_jobs, [], len(active_jobs))
+    _refresh_reports(db, include_html=True, include_md=True)
     console.print("\n[green]✓ Результаты сохранены в БД; job_tracker.md, digest.html и digest.md обновлены.[/green]")
 
 

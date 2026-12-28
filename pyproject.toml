@@ -1,0 +1,10 @@
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B", "SIM", "I"]
+ignore = [
+    "B008",  # Typer Option() / Argument() defaults in function signatures
+    "E501",  # Long regex and template lines
+]

@@ -1,8 +1,8 @@
 import pytest
-from pathlib import Path
-from src.models.job import JobPosting, JobStatus, SalaryInfo
-from src.storage.db import JobDatabase
+
+from src.models.job import JobPosting, JobStatus
 from src.services.tracker import JobTrackerService
+from src.storage.db import JobDatabase
 
 
 @pytest.fixture
@@ -54,7 +54,7 @@ def test_db_insert_and_deduplicate(temp_db, tmp_path):
 
 def test_tracker_backup_and_status_sync(temp_db, tmp_path):
     tracker = JobTrackerService(temp_db, tmp_path)
-    
+
     # Создаем фиктивный job_tracker.md
     tracker_file = tmp_path / "job_tracker.md"
     tracker_file.write_text("""
@@ -91,7 +91,7 @@ def test_infer_status_from_notes():
     # 1. Отправлен отклик
     assert JobStatus.infer_status("[ ]", "19.08 Отправила резюме.") == JobStatus.APPLIED
     assert JobStatus.infer_status("", "", "https://jobs.lever.co/company/123") == JobStatus.APPLIED
-    
+
     # 2. Отказ
     assert JobStatus.infer_status("[ ]", "19.08 Отказ просто на почту сразу. Отправила резюме.") == JobStatus.REJECTED
 

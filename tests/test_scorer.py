@@ -1,5 +1,16 @@
+from datetime import datetime, timedelta, timezone
+
 import pytest
-from src.models.config_models import SearchProfile, KeywordsConfig, SkillsConfig, BlacklistConfig, WorkFormatConfig, TimezonesConfig
+
+from src.models.config_models import (
+    BlacklistConfig,
+    KeywordsConfig,
+    SalaryConfig,
+    SearchProfile,
+    SkillsConfig,
+    TimezonesConfig,
+    WorkFormatConfig,
+)
 from src.models.job import JobPosting, SalaryInfo
 from src.services.scorer import JobScorer
 
@@ -975,6 +986,287 @@ def test_office_and_hybrid_jobs_blocked_in_remote_only(sample_profile):
         description_full="Experience with remote desktop technologies such as VNC, RDP. Python, API.",
     )
     assert scorer.is_blacklisted(non_remote_rdp)[0] is True
+
+
+def test_freshness_filter_recent_passes(sample_profile):
+    sample_profile.max_age_days = 14
+    scorer = JobScorer(sample_profile)
+    recent_dt = (datetime.now(timezone.utc) - timedelta(days=2)).isoformat()
+
+    job = JobPosting(
+        external_id="fresh-1",
+        source="Test",
+        title="Senior QA Automation Engineer",
+        company="FreshTech",
+        location="Europe / Remote",
+        direct_url="https://example.com/fresh-1",
+        description_full="Python Playwright Pytest API",
+        published_at=recent_dt,
+    )
+    is_blocked, reason = scorer.is_blacklisted(job)
+    assert is_blocked is False, reason
+    assert scorer.score_job(job).match_score > 0
+
+
+def test_freshness_filter_stale_blocked(sample_profile):
+    sample_profile.max_age_days = 14
+    scorer = JobScorer(sample_profile)
+    stale_dt = datetime.now(timezone.utc) - timedelta(days=20)
+
+    # ISO-8601 с суффиксом Z
+    job_iso = JobPosting(
+        external_id="stale-iso",
+        source="Test",
+        title="Senior QA Automation Engineer",
+        company="OldTech",
+        location="Europe / Remote",
+        direct_url="https://example.com/stale-iso",
+        description_full="Python Playwright Pytest API",
+        published_at=stale_dt.strftime("%Y-%m-%dT%H:%M:%SZ"),
+    )
+    is_blocked, reason = scorer.is_blacklisted(job_iso)
+    assert is_blocked is True
+    assert "устарела" in reason.lower()
+    assert scorer.score_job(job_iso).match_score == 0
+
+    # Unix epoch в миллисекундах
+    job_epoch_ms = job_iso.model_copy(
+        update={
+            "external_id": "stale-epoch",
+            "published_at": str(int(stale_dt.timestamp() * 1000)),
+        }
+    )
+    is_blocked_ms, reason_ms = scorer.is_blacklisted(job_epoch_ms)
+    assert is_blocked_ms is True
+    assert "устарела" in reason_ms.lower()
+
+
+@pytest.mark.parametrize("published_at", [None, "", "   ", "not-a-valid-date", "2026-99-99"])
+def test_freshness_filter_missing_or_unparseable_date_safe(sample_profile, published_at):
+    sample_profile.max_age_days = 14
+    scorer = JobScorer(sample_profile)
+
+    job = JobPosting(
+        external_id="fresh-edge",
+        source="Test",
+        title="Senior QA Automation Engineer",
+        company="EdgeTech",
+        location="Europe / Remote",
+        direct_url="https://example.com/fresh-edge",
+        description_full="Python Playwright Pytest API",
+        published_at=published_at,
+    )
+    is_blocked, reason = scorer.is_blacklisted(job)
+    assert is_blocked is False, reason
+    assert scorer.score_job(job).match_score > 0
+
+
+def test_freshness_filter_disabled_when_max_age_none(sample_profile):
+    sample_profile.max_age_days = None
+    scorer = JobScorer(sample_profile)
+    very_old_dt = (datetime.now(timezone.utc) - timedelta(days=90)).isoformat()
+
+    job = JobPosting(
+        external_id="fresh-disabled",
+        source="Test",
+        title="Senior QA Automation Engineer",
+        company="TimelessTech",
+        location="Europe / Remote",
+        direct_url="https://example.com/fresh-disabled",
+        description_full="Python Playwright Pytest API",
+        published_at=very_old_dt,
+    )
+    is_blocked, reason = scorer.is_blacklisted(job)
+    assert is_blocked is False, reason
+    assert scorer.score_job(job).match_score > 0
+
+
+@pytest.mark.parametrize(
+    "abroad_phrase",
+    [
+        "Возможна удаленная работа из-за границы.",
+        "Работа из любой точки мира, гибкий график.",
+        "Сотрудничество возможно за пределами РФ.",
+        "Принимаем кандидатов вне РФ.",
+        "Full remote, work from anywhere.",
+        "Remote worldwide team.",
+    ],
+)
+def test_russia_abroad_allowed_patterns_pass(sample_profile, abroad_phrase):
+    scorer = JobScorer(sample_profile)
+    job = JobPosting(
+        external_id="ru-abroad-ok",
+        source="HeadHunter",
+        title="Senior QA Automation Engineer",
+        company="GlobalRuTech",
+        location="Москва",
+        is_remote=True,
+        direct_url="https://hh.ru/vacancy/999001",
+        description_full=f"{abroad_phrase} Стек: Python, Playwright, Pytest, API.",
+    )
+    is_blocked, reason = scorer.is_blacklisted(job)
+    assert is_blocked is False, reason
+    assert scorer.score_job(job).match_score > 0
+
+
+def test_russia_abroad_edge_cases(sample_profile):
+    scorer = JobScorer(sample_profile)
+
+    # 1. Москва без маркера работы из-за границы -> блокируется
+    job_ru_plain = JobPosting(
+        external_id="ru-plain",
+        source="HeadHunter",
+        title="Senior QA Automation Engineer",
+        company="LocalRuTech",
+        location="Москва",
+        is_remote=True,
+        direct_url="https://hh.ru/vacancy/999002",
+        description_full="Удаленная работа. Стек: Python, Playwright, Pytest.",
+    )
+    is_blocked, reason = scorer.is_blacklisted(job_ru_plain)
+    assert is_blocked is True
+    assert "Россия" in reason
+
+    # 2. Есть маркер "из любой точки мира", но одновременно стоп-фраза "только на территории РФ" -> блокируется
+    job_ru_conflict = JobPosting(
+        external_id="ru-conflict",
+        source="HeadHunter",
+        title="Senior QA Automation Engineer",
+        company="ConflictTech",
+        location="Москва",
+        is_remote=True,
+        direct_url="https://hh.ru/vacancy/999003",
+        description_full="Работа из любой точки мира, но оформление только на территории РФ. Python, Playwright.",
+    )
+    is_blocked_conflict, reason_conflict = scorer.is_blacklisted(job_ru_conflict)
+    assert is_blocked_conflict is True
+    assert "только на территории рф" in reason_conflict
+
+    # 3. Маркер "work from anywhere" НЕ снимает блокировку для исключенного не-РФ региона (USA)
+    job_us_anywhere = JobPosting(
+        external_id="us-anywhere",
+        source="Test",
+        title="Senior QA Automation Engineer",
+        company="USTech",
+        location="USA",
+        is_remote=True,
+        direct_url="https://example.com/us-anywhere",
+        description_full="Work from anywhere in the world. Python, Playwright, Pytest.",
+    )
+    is_blocked_us, reason_us = scorer.is_blacklisted(job_us_anywhere)
+    assert is_blocked_us is True
+    assert "USA" in reason_us
+
+
+def test_salary_fx_conversion_usd_and_eur(sample_profile):
+    # Дефолтные курсы SalaryConfig: USD=82.0, EUR=88.0, порог min_amount_rub=150000
+    scorer = JobScorer(sample_profile)
+
+    # 1. EUR ниже порога: 1500 EUR * 88 = 132 000 RUB < 150 000 -> блок
+    job_eur_low = JobPosting(
+        external_id="fx-eur-low",
+        source="Test",
+        title="QA Automation Engineer",
+        company="EuroLow",
+        salary=SalaryInfo(raw="1 500 EUR", from_amount=1500, to_amount=1500, currency="EUR"),
+        direct_url="https://example.com/fx-eur-low",
+        description_full="Python Playwright API",
+    )
+    is_blocked, reason = scorer.is_blacklisted(job_eur_low)
+    assert is_blocked is True
+    assert "150 000 руб" in reason
+
+    # 2. EUR выше порога: 1800 EUR * 88 = 158 400 RUB >= 150 000 -> пропуск
+    job_eur_ok = job_eur_low.model_copy(
+        update={
+            "external_id": "fx-eur-ok",
+            "salary": SalaryInfo(raw="1 800 EUR", from_amount=1800, to_amount=1800, currency="EUR"),
+        }
+    )
+    assert scorer.is_blacklisted(job_eur_ok)[0] is False
+
+    # 3. USD граница: 1800 USD * 82 = 147 600 RUB < 150 000 -> блок; 1900 USD * 82 = 155 800 RUB -> пропуск
+    job_usd_low = job_eur_low.model_copy(
+        update={
+            "external_id": "fx-usd-low",
+            "salary": SalaryInfo(raw="1 800 USD", from_amount=1800, to_amount=1800, currency="USD"),
+        }
+    )
+    assert scorer.is_blacklisted(job_usd_low)[0] is True
+
+    job_usd_ok = job_eur_low.model_copy(
+        update={
+            "external_id": "fx-usd-ok",
+            "salary": SalaryInfo(raw="1 900 USD", from_amount=1900, to_amount=1900, currency="USD"),
+        }
+    )
+    assert scorer.is_blacklisted(job_usd_ok)[0] is False
+
+    # 4. Символы валют (€, $, USDT) конвертируются по курсам EUR / USD
+    job_euro_sign = job_eur_low.model_copy(
+        update={
+            "external_id": "fx-euro-sign",
+            "salary": SalaryInfo(raw="€2 000", from_amount=2000, to_amount=2000, currency="€"),
+        }
+    )
+    assert scorer.is_blacklisted(job_euro_sign)[0] is False
+
+    job_usdt_low = job_eur_low.model_copy(
+        update={
+            "external_id": "fx-usdt-low",
+            "salary": SalaryInfo(raw="1 500 USDT", from_amount=1500, to_amount=1500, currency="USDT"),
+        }
+    )
+    assert scorer.is_blacklisted(job_usdt_low)[0] is True
+
+    # 5. Годовые вилки (> 15000 в USD/EUR) делятся на 12 месяцев
+    job_usd_annual_low = job_eur_low.model_copy(
+        update={
+            "external_id": "fx-usd-annual-low",
+            "salary": SalaryInfo(raw="18 000 USD/yr", from_amount=18000, to_amount=18000, currency="USD"),
+        }
+    )
+    # 18000 / 12 = 1500 USD/mo * 82 = 123 000 RUB < 150 000
+    assert scorer.is_blacklisted(job_usd_annual_low)[0] is True
+
+    job_eur_annual_ok = job_eur_low.model_copy(
+        update={
+            "external_id": "fx-eur-annual-ok",
+            "salary": SalaryInfo(raw="36 000 EUR/yr", from_amount=36000, to_amount=36000, currency="EUR"),
+        }
+    )
+    # 36000 / 12 = 3000 EUR/mo * 88 = 264 000 RUB >= 150 000
+    assert scorer.is_blacklisted(job_eur_annual_ok)[0] is False
+
+
+def test_salary_fx_custom_rates(sample_profile):
+    sample_profile.salary = SalaryConfig(
+        min_amount_rub=150000,
+        rates_to_rub={"RUB": 1.0, "USD": 100.0, "EUR": 110.0},
+    )
+    scorer = JobScorer(sample_profile)
+
+    # При курсе USD=100, 1600 USD = 160 000 RUB >= 150 000 -> пропуск
+    job_usd = JobPosting(
+        external_id="fx-custom-usd",
+        source="Test",
+        title="QA Automation Engineer",
+        company="CustomFxTech",
+        salary=SalaryInfo(raw="1 600 USD", from_amount=1600, to_amount=1600, currency="USD"),
+        direct_url="https://example.com/fx-custom-usd",
+        description_full="Python Playwright API",
+    )
+    assert scorer.is_blacklisted(job_usd)[0] is False
+
+    # При курсе EUR=110, 1300 EUR = 143 000 RUB < 150 000 -> блок
+    job_eur = job_usd.model_copy(
+        update={
+            "external_id": "fx-custom-eur",
+            "salary": SalaryInfo(raw="1 300 EUR", from_amount=1300, to_amount=1300, currency="EUR"),
+        }
+    )
+    assert scorer.is_blacklisted(job_eur)[0] is True
+
 
 
 

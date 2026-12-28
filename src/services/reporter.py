@@ -1,10 +1,35 @@
+import contextlib
+import os
+import tempfile
 from datetime import datetime
 from pathlib import Path
 from typing import Dict, List, Optional
+
 import jinja2
 
-from src.models.job import JobPosting, JobStatus
 from src.config import settings
+from src.models.job import JobPosting
+
+
+def _atomic_write_text(path: Path, content: str, encoding: str = "utf-8") -> None:
+    """Атомарно записывает текст через временный файл в path.parent и os.replace()."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(
+        dir=str(path.parent),
+        prefix=f".{path.name}.",
+        suffix=".tmp",
+    )
+    tmp_path = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "w", encoding=encoding) as tmp_file:
+            tmp_file.write(content)
+            tmp_file.flush()
+            os.fsync(tmp_file.fileno())
+        os.replace(tmp_path, path)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            tmp_path.unlink(missing_ok=True)
+        raise
 
 
 class JobReporter:
@@ -51,7 +76,7 @@ class JobReporter:
         )
 
         out_path = self.output_dir / filename
-        out_path.write_text(rendered, encoding="utf-8")
+        _atomic_write_text(out_path, rendered)
         return out_path
 
     def generate_daily_digest_md(
@@ -75,7 +100,7 @@ class JobReporter:
         )
 
         out_path = self.output_dir / "digest.md"
-        out_path.write_text(rendered, encoding="utf-8")
+        _atomic_write_text(out_path, rendered)
         return out_path
 
     def generate_daily_digest_html(
@@ -102,5 +127,5 @@ class JobReporter:
         )
 
         out_path = self.output_dir / "digest.html"
-        out_path.write_text(rendered, encoding="utf-8")
+        _atomic_write_text(out_path, rendered)
         return out_path
