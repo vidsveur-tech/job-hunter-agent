@@ -110,9 +110,9 @@
 * **Бонусы и штрафы:** `role_score`, `automation_bonus`, `ai_bonus`, `timezone_bonus`, `crypto_igaming_bonus`, штраф `−10` за `Mobile` в заголовке (итог ограничивается диапазоном 0–100).
 * Автоматически формируются списки `matched_skills` и `missing_skills`.
 
-**Очистка БД и сохранение:**
-* `db.purge_blacklisted_jobs(scorer)` удаляет из SQLite старые записи, переставшие проходить текущие фильтры.
+**Сохранение и авто-бэкапы:**
 * Дедупликация по каноническому хэшу `(company, title)` с сохранением ручных статусов и заметок.
+* Перед запуском `main.py run` создаётся бэкап `data/jobs.db` (`backup_database(keep=5)`, не чаще 1 раза в день, последние 5 копий в `data/backup/`).
 
 *(Пока не реализовано — в [ROADMAP.md](ROADMAP.md): аудит `WORK_FORMAT_RESTRICTION_PATTERNS` / `AMERICA_TIMEZONE_PATTERNS`, авто-архив пропавших из выдачи N прогонов подряд, `config/fit_checklist.md` и AI-скилл пост-проверки описаний.)*
 
@@ -218,7 +218,9 @@ job_search/
 │   ├── cli.py                  # Главная точка входа Typer CLI + Rich интерфейс
 │   ├── config.py               # Загрузка и валидация YAML/ENV настроек
 │   ├── fetchers/               # Модульные коннекторы к API вакансий
-│   │   ├── base.py             # Базовый абстрактный класс BaseJobFetcher
+│   │   ├── base.py             # Базовый BaseJobFetcher + retry/backoff + общие хелперы
+│   │   ├── ats_base.py         # Общая база BaseATSFetcher (Semaphore(5), нормализация бордов)
+│   │   ├── fantastic_jobs_base.py # Общая база для RapidAPI Fantastic.Jobs (Active Jobs DB / LinkedIn)
 │   │   ├── lever.py            # Lever Postings API (прямой опрос по company slug)
 │   │   ├── greenhouse.py       # Greenhouse Job Board API (опрос по board token)
 │   │   ├── ashby.py            # Ashby Public Job Board API (опрос по company slug)
@@ -240,14 +242,20 @@ job_search/
 │   │   └── jooble.py           # Jooble API (Europe/DE/PL/SG, без US)
 │   ├── models/                 # Pydantic-модели данных
 │   │   ├── job.py              # JobPosting, SalaryInfo, JobStatus, canonical_hash
-│   │   └── config_models.py    # SearchProfileConfig, SkillsConfig, BlacklistConfig
+│   │   ├── config_models.py    # SearchProfileConfig, SkillsConfig, BlacklistConfig
+│   │   └── geo.py              # Классификация регионов (classify_region)
 │   ├── services/               # Бизнес-логика приложения
-│   │   ├── scorer.py           # Расчет Match Score, фильтрация стоп-слов и блэклистов
+│   │   ├── scorer.py           # FilterResult, фильтрация и расчет Match Score
+│   │   ├── scorer_rules.py     # Предкомпилированные правила/регулярки скорера
 │   │   ├── link_checker.py     # Проверка живых/закрытых ссылок активных вакансий
-│   │   ├── aggregator_apply_parser.py # Извлечение внешних Apply URL со страниц агрегаторов
+│   │   ├── url_classifier.py   # Классификация доменов, ATS и разворачивание редиректов
+│   │   ├── apply_html_parser.py # HTML-парсер ссылок и страниц агрегаторов
+│   │   ├── aggregator_apply_parser.py # Скоринг ссылок и извлечение Apply URL
+│   │   ├── ats_board_prober.py # Подбор ATS-бордов по slug компании
+│   │   ├── ddg_search.py       # DuckDuckGo HTML fallback (мягкий выход при CAPTCHA)
 │   │   ├── official_link_finder.py # Каскад поиска прямых офф. ссылок / ATS работодателя
 │   │   ├── tracker.py          # Синхронизация трекера, бекапы, сохранение заметок
-│   │   ├── reporter.py         # Рендеринг digest.html / digest.md и job_tracker.md
+│   │   ├── reporter.py         # Атомарный рендеринг digest.html / digest.md и job_tracker.md
 │   │   └── cover_letter.py     # Генератор сопроводительных писем
 │   ├── storage/
 │   │   └── db.py               # SQLite репозиторий (CRUD, дедупликация, статистика)
@@ -261,12 +269,13 @@ job_search/
 ├── digest.html                 # Автономный HTML-дайджест
 ├── digest.md                   # Markdown-дайджест
 ├── AGENT.md                    # Инструкции, роль и сценарии для AI-ассистента
+├── pyproject.toml              # Конфигурация линтера (ruff)
 └── requirements.txt            # Зависимости проекта
 ```
 
 ---
 
-## 🧪 Запуск автоматических тестов
+## 🧪 Запуск автоматических тестов и проверок
 
 ```bash
 # Запуск офлайн-тестов (live-тесты источников автоматически пропускаются)
@@ -274,4 +283,8 @@ job_search/
 
 # Live-проверка здоровья 14 бесплатных источников (без расхода платных квот)
 .venv/bin/pytest -m live -v --tb=short
+
+# Статические проверки качества кода и типов
+.venv/bin/ruff check src tests
+npx --yes pyright --pythonpath .venv/bin/python -p pyrightconfig.json src tests
 ```

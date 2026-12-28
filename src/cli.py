@@ -377,6 +377,7 @@ def run_job_hunt(
     # 1. Загрузка конфигурации
     profile = load_search_profile(config_file)
     db = JobDatabase(settings.db_path)
+    db.backup_database(keep=5)  # Не чаще 1 раза в день, хранит последние 5 копий в data/backup/
     scorer = JobScorer(profile)
     tracker = JobTrackerService(db, settings.project_root)
     reporter = JobReporter()
