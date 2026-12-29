@@ -796,9 +796,9 @@
                 </div>
             </div>
             <div class="tabs">
-                <button class="tab-btn active" data-filter="all">Все ({{ all_jobs | length }})</button>
+                <button class="tab-btn" data-filter="all">Все ({{ all_jobs | length }})</button>
                 <button class="tab-btn" data-filter="applied">📨 Отклики ({{ stats.applied | default(0) }})</button>
-                <button class="tab-btn" data-filter="new">🔥 Новые ({{ stats.new | default(0) }})</button>
+                <button class="tab-btn active" data-filter="new">🔥 Новые ({{ stats.new | default(0) }})</button>
                 <button class="tab-btn" data-filter="postponed">⏳ Отложенные ({{ stats.postponed | default(0) }})</button>
                 <button class="tab-btn" data-filter="rejected">❌ Отказы ({{ stats.rejected | default(0) }})</button>
                 {% if region_counts.russia %}<button class="tab-btn" data-filter="russia">🇷🇺 Россия ({{ region_counts.russia }})</button>{% endif %}
@@ -815,7 +815,7 @@
         <!-- Jobs Table -->
         <div class="table-card">
             <div class="table-meta">
-                <span>Показано вакансий: <strong id="visibleCount">{{ all_jobs | length }}</strong> из {{ all_jobs | length }}</span>
+                <span>Показано вакансий: <strong id="visibleCount">{{ stats.new | default(0) }}</strong> из {{ all_jobs | length }}</span>
                 <span>Приоритет отклика — кнопка «Откликнуться напрямую»</span>
             </div>
             <div class="table-wrapper">
@@ -999,7 +999,7 @@
         const tabBtns = document.querySelectorAll('.tab-btn');
         const visibleCountEl = document.getElementById('visibleCount');
         const emptyStateEl = document.getElementById('emptyState');
-        let currentFilter = 'all';
+        let currentFilter = 'new';
 
         function sortRows(sortBy) {
             const tbody = document.getElementById('jobsTableBody');
@@ -1161,6 +1161,8 @@
                 closeModal();
             }
         };
+
+        filterJobs();
     </script>
 </body>
 </html>
