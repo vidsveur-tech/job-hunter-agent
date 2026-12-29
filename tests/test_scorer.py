@@ -1599,6 +1599,72 @@ def test_russian_bonus_and_high_english_penalty(sample_profile):
     assert scorer.score_job(fluent_api_job).match_score == base_score
 
 
+def test_non_en_ru_description_language_filter():
+    scorer = JobScorer(SearchProfile(
+        keywords=KeywordsConfig(mandatory_any=["QA"]),
+        work_format=WorkFormatConfig(remote_only=True, languages=["ru", "en"]),
+    ))
+
+    # Немецкое описание с английским заголовком -> блокируется
+    de_job = JobPosting(
+        external_id="lang-de-1",
+        source="Arbeitnow",
+        title="Senior QA Automation Engineer (m/w/d)",
+        company="Test GmbH",
+        location="Remote",
+        is_remote=True,
+        direct_url="https://example.com/de",
+        description_full=(
+            "Wir suchen einen erfahrenen Software Test Engineer für unser Team. "
+            "Du übersetzt fachliche Anforderungen in durchdachte Testfälle und arbeitest mit Python und Playwright."
+        ),
+    )
+    res_de = scorer.check_filter(de_job)
+    assert res_de.blocked is True
+    assert res_de.code == "language_text"
+    assert "DE" in res_de.reason
+
+    # Нидерландское описание -> блокируется
+    nl_job = de_job.model_copy(update={
+        "external_id": "lang-nl-1",
+        "description_full": (
+            "Wij zoeken een ervaren engineer voor ons team. Je werkt aan digitale transformaties "
+            "en bent verantwoordelijk voor het opzetten van geautomatiseerde tests voor onze applicaties."
+        ),
+    })
+    res_nl = scorer.check_filter(nl_job)
+    assert res_nl.blocked is True
+    assert res_nl.code == "language_text"
+    assert "NL" in res_nl.reason
+
+    # Английское описание -> проходит
+    en_job = de_job.model_copy(update={
+        "external_id": "lang-en-1",
+        "description_full": (
+            "We are looking for an experienced QA Automation Engineer to join our team. "
+            "You will work with Python and Playwright to build reliable automated tests for web applications."
+        ),
+    })
+    assert scorer.check_filter(en_job).blocked is False
+
+    # Русское описание -> проходит
+    ru_job = de_job.model_copy(update={
+        "external_id": "lang-ru-1",
+        "description_full": (
+            "Мы ищем опытного инженера по автоматизации тестирования в нашу команду. "
+            "Вам предстоит писать автотесты на Python и Playwright для веб-приложений и API."
+        ),
+    })
+    assert scorer.check_filter(ru_job).blocked is False
+
+    # Короткое описание (< 80 символов) не отсеивается
+    short_job = de_job.model_copy(update={
+        "external_id": "lang-short-1",
+        "description_full": "Wir suchen einen QA Engineer (remote möglich).",
+    })
+    assert scorer.check_filter(short_job).blocked is False
+
+
 
 
 

@@ -18,7 +18,7 @@ class KeywordsConfig(BaseModel):
 class WorkFormatConfig(BaseModel):
     remote_only: bool = True
     allow_hybrid: bool = False  # Reserved: not yet wired in JobScorer
-    languages: List[str] = Field(default_factory=lambda: ["ru", "en"])  # Reserved: not yet wired in JobScorer
+    languages: List[str] = Field(default_factory=lambda: ["ru", "en"])
 
 
 class SkillsConfig(BaseModel):

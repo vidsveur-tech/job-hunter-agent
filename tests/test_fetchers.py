@@ -406,3 +406,26 @@ def test_recruitee_parser():
 
     onsite_item = dict(raw_item, remote=False, location="Hollywood, FL", country="United States")
     assert fetcher._parse_item(onsite_item, "hardrockdigital", profile) is None
+
+
+def test_jsearch_fetcher_requests_both_scheduled_countries(monkeypatch):
+    import asyncio
+    from unittest.mock import AsyncMock, MagicMock
+    from src.fetchers.jsearch import JSearchFetcher
+
+    monkeypatch.setattr("src.fetchers.jsearch.settings.rapidapi_key", "test-key")
+    fetcher = JSearchFetcher()
+
+    seen_countries = []
+
+    async def fake_request(client, method, url, **kwargs):
+        seen_countries.append(kwargs["params"]["country"])
+        resp = MagicMock()
+        resp.status_code = 200
+        resp.json.return_value = {"data": []}
+        return resp
+
+    monkeypatch.setattr(fetcher, "request_with_retry", AsyncMock(side_effect=fake_request))
+    asyncio.run(fetcher.fetch(SearchProfile()))
+    assert len(seen_countries) == 2
+    assert len(set(seen_countries)) == 2

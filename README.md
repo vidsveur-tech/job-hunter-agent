@@ -64,7 +64,7 @@
 | **RemoteOK** | `remoteok.com/api` | Только remote-борд (весь JSON без параметров) | `mandatory_any`, `excluded_regions` | Бесплатно |
 | **Arbeitnow** | `www.arbeitnow.com/api/job-board-api` | `page=1..5` (без фильтров remote/QA на API) | `mandatory_any`, `remote_only` (`item["remote"]`) | Бесплатно |
 | **Adzuna** | `api.adzuna.com/v1/api/jobs/{country}/search/{page}` | Ротация стран по дням (`sg`, `au`, `nz`, `de`, `nl`, `at`, `es`, `it`, `fr`, `pl`), `what`: `QA Engineer` / `QA Automation`, `results_per_page=50`, `page=1..2` | Определение `is_remote` по тексту (далее `scorer.py`) | `ADZUNA_APP_ID` + `ADZUNA_APP_KEY` |
-| **JSearch (RapidAPI)** | `jsearch.p.rapidapi.com/search-v2` | Ротация по дням (`de`, `nl`, `pl`, `es`, `sg`, `gb`, `au`), `query="QA Engineer"`, `country={cc}` (**не `us`**), `num_pages=1`, `date_posted=week`, `work_from_home=true`, `employment_types=FULLTIME,CONTRACTOR` | — (далее `scorer.py`) | `RAPIDAPI_KEY` (1 req/день = **30/мес**) |
+| **JSearch (RapidAPI)** | `jsearch.p.rapidapi.com/search-v2` | Ротация по 2 страны/день (`de, at`, `nl, cz`, `pl, hu`, `es, it`, `pt, ro`, `gb, sg`, `au, nz`), `query="QA Engineer"`, `country={cc}` (**не `us`**), `num_pages=1`, `date_posted=week`, `work_from_home=true`, `employment_types=FULLTIME,CONTRACTOR` | — (далее `scorer.py`) | `RAPIDAPI_KEY` (2 req/день = **60/мес**) |
 | **Active Jobs DB (RapidAPI)** | `active-jobs-db.p.rapidapi.com/active-ats` | `time_frame=24h`, `limit=100`, `description_format=text`, `ai_work_arrangement=Remote OK,Remote Solely`, `organization_agency=exclude`, `title=QA OR "Quality Assurance" OR SDET OR "Test Automation" OR AQA`, `location_advanced=!'United States'` | — (далее `scorer.py`) | `RAPIDAPI_KEY` (1 req/день = **30/мес**) |
 | **LinkedIn Jobs (RapidAPI)** | `linkedin-job-search-api.p.rapidapi.com/active-jb` | То же, что Active Jobs DB + **`exclude_ats_duplicate=true`** (убирает дубли с `/active-ats`) | — (далее `scorer.py`) | `RAPIDAPI_KEY` (1 req/день = **30/мес**) |
 | **Jooble** | `jooble.org/api/{api_key}` | `keywords`: `QA`, `QA Engineer`, `SDET`, `Software Tester`; `location`: `Europe`, `United Kingdom`, `Germany`, `Spain`, `Poland`, `Singapore`, `Australia` (**без США**); `page=1` | Определение `is_remote` по тексту (далее `scorer.py`) | `JOOBLE_API_KEY` (лимит **100 req/день**) |
@@ -93,6 +93,7 @@
 9. **Непрофильный переходный стек** (`DISALLOWED_MIGRATION_PATTERNS`, например Java-миграции, Gonkey).
 10. **Грейд (`_check_grade_level`)**: отсев `Junior` / `Intern` / `Стажер` / `Стажёр`.
 11. **Языки разработки (`_check_disallowed_languages`)**: отсев вакансий на `Java`, `JavaScript`, `C#`, `Go`, `Kotlin` без `Python`.
+11.1. **Язык описания (`detect_non_en_ru_language`)**: отсев вакансий с описанием (`description_full` ≥ 80 символов и ≥ 15 слов) не из `work_format.languages` (`ru`, `en`); заголовок не проверяется (`code="language_text"`).
 12. **Порог зарплаты (`_check_salary_threshold`)**: отсев ниже минимального порога (`150 000 ₽`, курсы `USD: 82`, `EUR: 88`); без указания ЗП — оставляются.
 13. **Свежесть по `published_at` (`_check_freshness`)**: отсев вакансий старше `max_age_days` (по умолчанию `14` дней; записи без даты не отсеиваются).
 
@@ -236,7 +237,7 @@ job_search/
 │   │   ├── arbeitnow.py        # Arbeitnow job board API
 │   │   ├── hh.py               # HeadHunter API / web-поиск (area=40 KZ, СНГ)
 │   │   ├── adzuna.py           # Adzuna API (ротация стран по дням недели)
-│   │   ├── jsearch.py          # JSearch RapidAPI (ротация стран, 1 req/день)
+│   │   ├── jsearch.py          # JSearch RapidAPI (ротация по 2 страны/день, 2 req/день)
 │   │   ├── active_jobs_db.py   # Active Jobs DB RapidAPI (24h, Remote, без US/агентств)
 │   │   ├── linkedin_rapidapi.py # LinkedIn Jobs RapidAPI (24h, exclude_ats_duplicate)
 │   │   └── jooble.py           # Jooble API (Europe/DE/PL/SG, без US)

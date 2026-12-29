@@ -21,7 +21,7 @@
 * **Языки:** Русский (RU) и Английский (EN).
 * **Источники (19):**
   * **Бесплатные (14):** `hh` (web-фолбэк / `HH_ACCESS_TOKEN`), `EPAM`, `Miro`, `JetBrains`, прямые ATS (`Lever`, `Greenhouse`, `Ashby`, `Teamtailor`, `Workable`, `Recruitee`), remote-борды (`Jobicy`, `Himalayas`, `RemoteOK`, `Arbeitnow`).
-  * **По API-ключам (5):** `Adzuna`, `Jooble` (без US), и 3 RapidAPI-источника по **1 req/день (30/мес)** без US (`JSearch`, `Active Jobs DB`, `LinkedIn Jobs`).
+  * **По API-ключам (5):** `Adzuna`, `Jooble` (без US), и 3 RapidAPI-источника без US: `JSearch` (**2 req/день = 60/мес**, ротация по 2 страны: `de, at`, `nl, cz`, `pl, hu`, `es, it`, `pt, ro`, `gb, sg`, `au, nz`), `Active Jobs DB` (**1 req/день**), `LinkedIn Jobs` (**1 req/день**).
   * Приватные контакты HR подмешиваются из `config/company_contacts.local.yaml`.
 
 ---
@@ -38,7 +38,7 @@
 Слова из `keywords.role_modifiers` используются для дополнительного уточнения специализации и грейда (`automation`, `lead`, `senior`, `architect` и др.).
 
 ### В. Черный список, свежесть, авто-архив и офф. ссылки
-* Автоматически отсеивать компании из `blacklist.companies`, стоп-слова в заголовке/описании (в т.ч. `Lead`/`Teamlead`/`Тимлид`/`Principal`/`Staff`), США/РФ (кроме РФ-вакансий с явным разрешением работы из-за границы `RUSSIA_ABROAD_ALLOWED_PATTERNS`, например «из любой точки мира», и без запрета `только рф`), `UTC-` таймзоны (ослаблены `|team` и голый `latin america`), `Junior/Intern/Стажер/Стажёр`, языки без `Python`, ЗП ниже `150 000 ₽` (курсы `USD: 82`, `EUR: 88`; без ЗП — оставлять) и устаревшие вакансии (`max_age_days: 14`, записи без даты пропускаются).
+* Автоматически отсеивать компании из `blacklist.companies`, стоп-слова в заголовке/описании (в т.ч. `Lead`/`Teamlead`/`Тимлид`/`Principal`/`Staff`), США/РФ (кроме РФ-вакансий с явным разрешением работы из-за границы `RUSSIA_ABROAD_ALLOWED_PATTERNS`, например «из любой точки мира», и без запрета `только рф`), `UTC-` таймзоны (ослаблены `|team` и голый `latin america`), `Junior/Intern/Стажер/Стажёр`, языки без `Python`, описания не на EN/RU (`work_format.languages`, проверка только `description_full` от 80 символов / 15 слов, заголовок не проверяется), ЗП ниже `150 000 ₽` (курсы `USD: 82`, `EUR: 88`; без ЗП — оставлять) и устаревшие вакансии (`max_age_days: 14`, записи без даты пропускаются).
 * `Mobile` в заголовке не блокируется жёстко, а получает штраф `−10` баллов в `score_job`.
 * Во время `main.py run` (и отдельно через `main.py check-links`) активные вакансии (`new`, `bookmarked`, `postponed`) проверяются на `404/410` и RU/EN маркеры закрытия; закрытые на источнике автоматически переводятся в `archived`.
 * **Прямые ссылки на офф. сайты (обязательный шаг в `main.py run`, отдельно `main.py find-official-links`):** `official_link_finder.py` + `aggregator_apply_parser.py` заполняют `source_url`, `official_url`, `official_url_status` (`is_direct` / `verified` / `not_found` / `unchecked`) по каскаду (whitelist → парсер агрегатора с `SPAM_HOST_DOMAINS` → подбор ATS по латинскому slug без СНГ юр. форм → DuckDuckGo HTML fallback без обхода CAPTCHA → верификация). Если ссылка не найдена (`not_found`), вакансия **не удаляется и не архивируется**.

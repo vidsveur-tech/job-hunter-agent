@@ -1,5 +1,5 @@
 import re
-from typing import Dict, FrozenSet, List, Pattern, Tuple
+from typing import Dict, FrozenSet, List, Optional, Pattern, Tuple
 
 # Паттерны ограничений по региону Америка и отрицательным таймзонам
 AMERICA_TIMEZONE_PATTERNS: List[str] = [
@@ -274,6 +274,54 @@ def is_russian_text(text: str) -> bool:
         return False
     latin_count = len(_LATIN_RE.findall(text))
     return (cyrillic_count / (cyrillic_count + latin_count)) >= 0.2
+
+
+_WORD_RE: Pattern[str] = re.compile(r"[^\W\d_]+", re.UNICODE)
+_EN_STOP_WORDS: FrozenSet[str] = frozenset({
+    "the", "and", "with", "for", "you", "your", "our", "will", "are", "that",
+    "from", "have", "this", "about", "role", "team", "experience", "work",
+    "working", "skills", "years", "strong",
+})
+_NON_EN_RU_STOP_WORDS: Dict[str, FrozenSet[str]] = {
+    "de": frozenset({"und", "der", "die", "das", "mit", "für", "ein", "eine", "wir", "sind", "oder", "nicht", "auf", "ist", "wird", "über", "auch", "als", "bei", "nach", "aus", "sowie", "unser", "ihre", "du", "dich", "sie"}),
+    "nl": frozenset({"het", "een", "van", "voor", "met", "dat", "zijn", "op", "aan", "bij", "uit", "niet", "maar", "ook", "wij", "ons", "jouw", "je", "jij", "als", "naar", "door", "wordt", "over", "hebt", "werken", "binnen"}),
+    "fr": frozenset({"les", "des", "une", "pour", "dans", "avec", "sur", "par", "est", "sont", "vous", "nous", "notre", "votre", "aux", "plus", "qui", "que", "cette", "être", "avoir", "chez", "tout", "fait"}),
+    "es": frozenset({"los", "las", "una", "para", "con", "por", "del", "que", "como", "más", "sobre", "nuestro", "tu", "sus", "está", "son", "esta", "este", "pero", "entre", "también", "desde", "hasta", "trabajo", "equipo"}),
+    "it": frozenset({"della", "degli", "delle", "nella", "sono", "con", "per", "che", "non", "una", "uno", "anche", "più", "nostro", "lavoro", "team", "come", "questa", "questo", "essere", "avere", "tutti"}),
+    "pt": frozenset({"para", "com", "por", "uma", "dos", "das", "não", "mais", "nosso", "nossa", "você", "sobre", "como", "esta", "este", "são", "está", "ser", "ter", "pelo", "pela", "seus", "suas", "trabalho", "equipe"}),
+    "pl": frozenset({"oraz", "jest", "się", "dla", "nie", "jak", "lub", "pracy", "nasz", "naszej", "przez", "jako", "możesz", "będziesz", "przy", "nad", "pod", "tego", "tym", "który", "która", "zespół", "doświadczenie"}),
+    "cs": frozenset({"pro", "jsme", "jste", "nebo", "jako", "bude", "být", "jsou", "máme", "naše", "vaše", "práce", "tým", "který", "která", "také", "při", "nad", "pod", "tento", "tato", "zkušenosti", "vám", "nás"}),
+    "hu": frozenset({"hogy", "egy", "vagy", "mint", "nem", "van", "lesz", "már", "még", "csak", "kell", "több", "nálunk", "csapat", "munka", "tapasztalat", "és", "az", "ez", "akik", "amely"}),
+    "ro": frozenset({"pentru", "sau", "este", "sunt", "care", "mai", "din", "prin", "către", "nostru", "noastră", "echipa", "experiență", "lucru", "într", "fost", "avea", "cu", "la", "pe", "în", "și"}),
+}
+
+
+def detect_non_en_ru_language(text: str) -> Optional[str]:
+    """
+    Определяет язык описания вакансии по характерным стоп-словам.
+    Проверяется только если текст достаточно длинный (>= 80 символов, >= 15 слов)
+    и не является русским. Возвращает ISO-код языка (например, 'de', 'nl') или None.
+    """
+    if not text or len(text.strip()) < 80:
+        return None
+    if is_russian_text(text):
+        return None
+    words = [w.lower() for w in _WORD_RE.findall(text[:2000])]
+    if len(words) < 15:
+        return None
+
+    en_hits = sum(1 for w in words if w in _EN_STOP_WORDS)
+    best_lang: Optional[str] = None
+    best_hits = 0
+    for lang, stop_words in _NON_EN_RU_STOP_WORDS.items():
+        hits = sum(1 for w in words if w in stop_words)
+        if hits > best_hits:
+            best_lang = lang
+            best_hits = hits
+
+    if best_lang and best_hits >= 4 and best_hits > en_hits * 1.2:
+        return best_lang
+    return None
 
 _ISTQB_REQ_KW = (
     r"(?:required|mandatory|must[\s-]?have|is\s+a\s+must|essential|обязател\w*|требует\w*)"

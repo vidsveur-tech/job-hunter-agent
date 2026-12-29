@@ -340,6 +340,17 @@ class JobScorer:
         if is_bad_lang:
             return FilterResult(True, "language", lang_reason)
 
+        # 8.1 Проверка языка текста описания (только description_full; заголовки часто на EN)
+        allowed_text_langs = {lang.lower().strip() for lang in (self.profile.work_format.languages or [])}
+        if allowed_text_langs:
+            detected_lang = scorer_rules.detect_non_en_ru_language(job.description_full or "")
+            if detected_lang and detected_lang not in allowed_text_langs:
+                return FilterResult(
+                    True,
+                    "language_text",
+                    f"Описание вакансии не на EN/RU (определен язык: {detected_lang.upper()})",
+                )
+
         # 9. Правило 3 и 4: Проверка минимальной зарплаты
         is_low_sal, sal_reason = self._check_salary_threshold(job)
         if is_low_sal:

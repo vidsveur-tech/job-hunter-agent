@@ -45,36 +45,38 @@ class JSearchFetcher(BaseJobFetcher):
         }
 
         WEEKDAY_SCHEDULE = {
-            0: ("QA Engineer", "de"),   # Пн: Германия
-            1: ("QA Engineer", "nl"),   # Вт: Нидерланды
-            2: ("QA Engineer", "pl"),   # Ср: Польша
-            3: ("QA Engineer", "es"),   # Чт: Испания
-            4: ("QA Engineer", "sg"),   # Пт: Сингапур
-            5: ("QA Engineer", "gb"),   # Сб: Великобритания
-            6: ("QA Engineer", "au"),   # Вс: Австралия
+            0: ("QA Engineer", ["de", "at"]),   # Пн: Германия, Австрия
+            1: ("QA Engineer", ["nl", "cz"]),   # Вт: Нидерланды, Чехия
+            2: ("QA Engineer", ["pl", "hu"]),   # Ср: Польша, Венгрия
+            3: ("QA Engineer", ["es", "it"]),   # Чт: Испания, Италия
+            4: ("QA Engineer", ["pt", "ro"]),   # Пт: Португалия, Румыния
+            5: ("QA Engineer", ["gb", "sg"]),   # Сб: Великобритания, Сингапур
+            6: ("QA Engineer", ["au", "nz"]),   # Вс: Австралия, Новая Зеландия
         }
-        term, country = WEEKDAY_SCHEDULE.get(datetime.datetime.now().weekday(), ("QA Engineer", "de"))
+        term, countries = WEEKDAY_SCHEDULE.get(datetime.datetime.now().weekday(), ("QA Engineer", ["de", "at"]))
 
         async with self.get_client() as client:
-            params = {
-                "query": term,
-                "country": country,
-                "num_pages": "1",
-                "date_posted": "week",
-                "work_from_home": "true",
-                "employment_types": "FULLTIME,CONTRACTOR",
-            }
-            response = await self.request_with_retry(
-                client,
-                "GET",
-                self.BASE_URL,
-                headers=headers,
-                params=params,
-                timeout=30.0,
-            )
-            if response.status_code != 200:
-                logger.warning(f"[{self.name}] Ошибка API ({term}) {response.status_code}: {response.text[:150]}")
-            else:
+            for country in countries:
+                params = {
+                    "query": term,
+                    "country": country,
+                    "num_pages": "1",
+                    "date_posted": "week",
+                    "work_from_home": "true",
+                    "employment_types": "FULLTIME,CONTRACTOR",
+                }
+                response = await self.request_with_retry(
+                    client,
+                    "GET",
+                    self.BASE_URL,
+                    headers=headers,
+                    params=params,
+                    timeout=30.0,
+                )
+                if response.status_code != 200:
+                    logger.warning(f"[{self.name}] Ошибка API ({term}, {country}) {response.status_code}: {response.text[:150]}")
+                    continue
+
                 data = response.json()
                 raw_data = data.get("data", [])
                 if isinstance(raw_data, dict):
