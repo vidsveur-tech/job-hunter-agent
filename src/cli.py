@@ -12,7 +12,13 @@ from rich.console import Console
 from rich.panel import Panel
 from rich.table import Table
 
-from src.config import load_search_profile, load_user_resume, settings
+from src.config import (
+    load_cover_letter_guidelines,
+    load_resume_variant,
+    load_search_profile,
+    load_user_resume,
+    settings,
+)
 from src.fetchers import (
     ActiveJobsDBFetcher,
     AdzunaFetcher,
@@ -545,7 +551,18 @@ def generate_cover_letter_command(
     service = CoverLetterService(resume_text)
 
     if ai_prompt:
-        prompt = service.generate_ai_prompt(job)
+        lang = service.detect_language(job)
+        variant = service.select_resume_variant(job)
+        variant_text, variant_path = load_resume_variant(variant, lang)
+        guidelines = load_cover_letter_guidelines()
+        prompt = service.generate_ai_prompt(
+            job,
+            guidelines=guidelines,
+            resume_text=variant_text,
+            resume_label=str(variant_path.relative_to(settings.project_root))
+            if variant_path.is_relative_to(settings.project_root)
+            else str(variant_path),
+        )
         console.print(Panel(prompt, title=f"🤖 ИИ-Промпт для {job.title} at {job.company}"))
     else:
         letter = service.generate_cover_letter(job)

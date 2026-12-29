@@ -1,4 +1,6 @@
+import html
 import os
+import re
 from pathlib import Path
 from typing import Dict, Optional
 
@@ -37,6 +39,7 @@ class AppSettings(BaseModel):
             "USER_RESUME_PATH", PROJECT_ROOT / "config" / "user_resume.md"
         )
     )
+    cover_letter_guidelines_path: Path = PROJECT_ROOT / "config" / "cover_letter_guidelines.md"
     db_path: Path = Field(
         default_factory=lambda: _resolve_env_path(
             "DATABASE_PATH", PROJECT_ROOT / "data" / "jobs.db"
@@ -124,3 +127,44 @@ def load_user_resume(resume_file: Optional[Path] = None) -> str:
         return ""
     with open(path, "r", encoding="utf-8") as f:
         return f.read()
+
+
+def load_cover_letter_guidelines(guidelines_file: Optional[Path] = None) -> str:
+    """Загружает правила составления сопроводительных писем."""
+    path = guidelines_file or settings.cover_letter_guidelines_path
+    if not path.exists():
+        return ""
+    with open(path, "r", encoding="utf-8") as f:
+        return f.read()
+
+
+_RESUME_VARIANT_FILES: Dict[tuple[str, str], str] = {
+    ("mobile", "en"): "cv/current/en/Svetlana_Vidulina_QA_EN.html",
+    ("mobile", "ru"): "cv/current/ru/Svetlana_Vidulina_QA_RU.html",
+    ("aqa", "en"): "cv/current/en/Svetlana_Vidulina_AQA_EN.html",
+    ("aqa", "ru"): "cv/current/ru/Svetlana_Vidulina_AQA_RU.html",
+    ("web_back", "en"): "cv/current/en/Svetlana_Vidulina_QA_EN_web_back.html",
+    ("web_back", "ru"): "cv/current/ru/Svetlana_Vidulina_QA_RU_web_back.html",
+}
+
+
+def _strip_html_to_text(raw_html: str) -> str:
+    """Удаляет script/style и HTML-теги, возвращая читаемый текст резюме."""
+    cleaned = re.sub(r"<(script|style)[^>]*>.*?</\1>", " ", raw_html, flags=re.IGNORECASE | re.DOTALL)
+    cleaned = re.sub(r"</?(?:p|div|li|br|h[1-6]|tr)[^>]*>", "\n", cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(r"<[^>]+>", " ", cleaned)
+    cleaned = html.unescape(cleaned)
+    lines = [re.sub(r"[ \t]+", " ", line).strip() for line in cleaned.splitlines()]
+    return "\n".join(line for line in lines if line)
+
+
+def load_resume_variant(variant: str, lang: str) -> tuple[str, Path]:
+    """Загружает нужный вариант резюме из cv/current/{lang}/ с fallback на user_resume.md."""
+    lang_norm = "ru" if lang.lower().startswith("ru") else "en"
+    rel_path = _RESUME_VARIANT_FILES.get((variant, lang_norm))
+    if rel_path:
+        full_path = settings.project_root / rel_path
+        if full_path.exists():
+            raw = full_path.read_text(encoding="utf-8")
+            return _strip_html_to_text(raw), full_path
+    return load_user_resume(), settings.resume_path

@@ -411,6 +411,7 @@ def test_recruitee_parser():
 def test_jsearch_fetcher_requests_both_scheduled_countries(monkeypatch):
     import asyncio
     from unittest.mock import AsyncMock, MagicMock
+
     from src.fetchers.jsearch import JSearchFetcher
 
     monkeypatch.setattr("src.fetchers.jsearch.settings.rapidapi_key", "test-key")

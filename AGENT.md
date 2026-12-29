@@ -3,6 +3,7 @@
 > **Связанные документы проекта:**
 > * Документация проекта и гайд: [README.md](file:///Users/vsu/PersonalProjects/job_search/README.md)
 > * Резюме кандидата: [config/user_resume.md](file:///Users/vsu/PersonalProjects/job_search/config/user_resume.md)
+> * Правила Cover Letter (SSOT): [config/cover_letter_guidelines.md](file:///Users/vsu/PersonalProjects/job_search/config/cover_letter_guidelines.md) и скилл [.agents/skills/cover-letter/SKILL.md](file:///Users/vsu/PersonalProjects/job_search/.agents/skills/cover-letter/SKILL.md)
 > * Профиль поиска (SSOT): [config/search_profile.yaml](file:///Users/vsu/PersonalProjects/job_search/config/search_profile.yaml)
 > * Активный трекер вакансий (без отказов/пропусков): [job_tracker.md](file:///Users/vsu/PersonalProjects/job_search/job_tracker.md)
 > * Архив вакансий (отказы и пропуски): [data/job_tracker_archive.md](file:///Users/vsu/PersonalProjects/job_search/data/job_tracker_archive.md)
@@ -44,11 +45,14 @@
 * **Прямые ссылки на офф. сайты (обязательный шаг в `main.py run`, отдельно `main.py find-official-links`):** `official_link_finder.py` + `aggregator_apply_parser.py` заполняют `source_url`, `official_url`, `official_url_status` (`is_direct` / `verified` / `not_found` / `unchecked`) по каскаду (whitelist → парсер агрегатора с `SPAM_HOST_DOMAINS` → подбор ATS по латинскому slug без СНГ юр. форм → DuckDuckGo HTML fallback без обхода CAPTCHA → верификация). Если ссылка не найдена (`not_found`), вакансия **не удаляется и не архивируется**.
 
 ### Г. Расчет Match Score (0–100%)
-* **Primary Skills (вес 70%):** Совпадения по ключевому стеку из `skills.primary`.
-* **Secondary Skills (вес 30%):** Совпадения по доп. технологиям из `skills.secondary`.
+Итог рассчитывается по фиксированным весам, группам, бонусам и штрафам (ограничен диапазоном `0–100`):
+* **Primary (`skills.primary` + отдельные теги):** `Python` `+10`, `Playwright` `+10`, `API` `+5`, `Backend` `+5`, `Web` `+5`.
+* **Secondary (`skills.secondary`, фиксированные баллы без усреднения):** одиночные — `Pytest` `+3`, `Allure` `+3`, `Agile` `+2`, `Docker` `+2`, `RabbitMQ` `+1`; группы (по 1 разу) — `Postman`/`FastAPI`/`Swagger`/`OpenAPI` `+3`, `REST`/`GraphQL` `+3`, `SQL`/`PostgreSQL`/`MySQL`/`MongoDB` `+3`, `GitHub Actions`/`GitLab`/`CI/CD` `+3`.
+* **Бонусы:** `role_modifiers` в заголовке (`+5` за совпадение, до `+15`), `Automation` `+10`, `AI / ИИ` `+10`, `Worldwide / из любой точки мира` `+10`, целевой регион/таймзона (`cis_kz`/`asia`/`australia`) `+5`, `Crypto / iGaming` `+5`, `Whitelist (priority company)` `+5`, `RU` (текст существенно на русском) `+5`.
+* **Штрафы:** обязательный `ISTQB` `−15` (добавляется в `missing_skills`), `Mobile` в заголовке `−10`, другие языки (`TS`/`JS`/`Java`/`C#`/`.NET`) `−5`, `Selenium` `−5`, высокий английский (`fluent`/`native`/`C1`/`C2`) `−5`.
 * В карточке вакансии обязательно указывать:
-  * `matched_skills` (что есть у кандидата).
-  * `missing_skills` (какие требования вакансии не закрыты).
+  * `matched_skills` (совпавшие навыки + сработавшие бонус-теги).
+  * `missing_skills` (не закрытые обязательные требования, включая `ISTQB (required)`).
 
 ---
 
@@ -90,7 +94,7 @@
    * *Агент:* Запускает поиск через коннекторы, проводит дедупликацию, обновляет `job_tracker.md` и генерирует `digest.html` + `digest.md`.
 2. **Генерация сопроводительного письма (Cover Letter):**
    * *Пользователь:* «Напиши Cover Letter для вакансии #3 (или ссылка/название компании)».
-   * *Агент:* Анализирует требования вакансии, сопоставляет со стеком кандидата, формирует структурированное, емкое письмо (на RU или EN в зависимости от языка вакансии).
+   * *Агент:* Следует скиллу `.agents/skills/cover-letter/SKILL.md` и правилам [config/cover_letter_guidelines.md](file:///Users/vsu/PersonalProjects/job_search/config/cover_letter_guidelines.md) (выбор резюме из `cv/current/{en,ru}/`, 3 боли + AI-пункт, тело ≤ 1200 символов, приветствие с компанией, мягкое заключение).
 3. **Управление черным списком:**
    * *Пользователь:* «Добавь компанию X в черный список».
    * *Агент:* Обновляет `config/search_profile.yaml` и помечает существующие вакансии этой компании как `[🚫 Пропуск]`.

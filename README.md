@@ -69,13 +69,13 @@
 | **LinkedIn Jobs (RapidAPI)** | `linkedin-job-search-api.p.rapidapi.com/active-jb` | То же, что Active Jobs DB + **`exclude_ats_duplicate=true`** (убирает дубли с `/active-ats`) | — (далее `scorer.py`) | `RAPIDAPI_KEY` (1 req/день = **30/мес**) |
 | **Jooble** | `jooble.org/api/{api_key}` | `keywords`: `QA`, `QA Engineer`, `SDET`, `Software Tester`; `location`: `Europe`, `United Kingdom`, `Germany`, `Spain`, `Poland`, `Singapore`, `Australia` (**без США**); `page=1` | Определение `is_remote` по тексту (далее `scorer.py`) | `JOOBLE_API_KEY` (лимит **100 req/день**) |
 
-> 💡 **Экономия квот:** все 3 RapidAPI-коннектора настроены строго на **1 запрос/день (30/мес)** и исключают США уже на стороне API.
+> 💡 **Экономия квот:** `Active Jobs DB` и `LinkedIn Jobs` настроены на **1 запрос/день (30/мес)**, `JSearch` — на **2 запроса/день (60/мес)** (ротация по 2 страны); все 3 исключают США уже на стороне API.
 
 ---
 
 ### 2. Все этапы отбора и скоринга (`src/services/scorer.py`)
 
-Каждая вакансия из `raw_jobs` сначала проходит **12 жёстких проверок** в `JobScorer.is_blacklisted()`. Если срабатывает любая — вакансия получает `match_score = 0` и **не попадает** в БД:
+Каждая вакансия из `raw_jobs` сначала проходит **14 жёстких проверок** в `JobScorer.is_blacklisted()`. Если срабатывает любая — вакансия получает `match_score = 0` и **не попадает** в БД:
 
 1. **Чёрный список компаний** (`blacklist.companies`).
 2. **Обязательные ключевые слова в заголовке** (`keywords.mandatory_any`, 16 терминов: `QA`, `Quality Assurance`, `Quality Engineer`, `SQA`, `Software Engineer in Test`, `Тестировщик`, `Автотестировщик`, `Инженер по тестированию`, `Автоматизатор тестирования`, `Test Engineer`, `Testing Engineer`, `Test Automation`, `Test Development`, `AQA`, `SDET`, `tester`).
@@ -106,16 +106,17 @@
 * Вакансии со статусом `not_found` (или `is_closed_candidate` при проверке кандидата) **не удаляются и не архивируются** — остаются с откликом через `source_url`.
 
 **Расчет Match Score (0–100) для прошедших:**
-* **Primary Skills (до 45 баллов):** доля совпадений по `skills.primary`.
-* **Secondary Skills (до 20 баллов):** совпадения по `skills.secondary`.
-* **Бонусы и штрафы:** `role_score`, `automation_bonus`, `ai_bonus`, `timezone_bonus`, `crypto_igaming_bonus`, штраф `−10` за `Mobile` в заголовке (итог ограничивается диапазоном 0–100).
-* Автоматически формируются списки `matched_skills` и `missing_skills`.
+* **Primary (`skills.primary` + теги `Backend`/`Web`):** `Python` `+10`, `Playwright` `+10`, `API` `+5`, `Backend` `+5`, `Web` `+5`.
+* **Secondary (`skills.secondary`, фиксированные баллы без усреднения):** одиночные — `Pytest` `+3`, `Allure` `+3`, `Agile` `+2`, `Docker` `+2`, `RabbitMQ` `+1`; группы (по 1 разу) — `Postman`/`FastAPI`/`Swagger`/`OpenAPI` `+3`, `REST`/`GraphQL` `+3`, `SQL`/`PostgreSQL`/`MySQL`/`MongoDB` `+3`, `GitHub Actions`/`GitLab`/`CI/CD` `+3`.
+* **Бонусы:** `role_modifiers` в заголовке (по `+5`, макс. `+15`), `Automation` `+10`, `AI / ИИ` `+10`, `Worldwide / из любой точки мира` `+10`, целевой регион/таймзона (`cis_kz`/`asia`/`australia`) `+5`, `Crypto / iGaming` `+5`, `whitelist.companies` `+5`, `RU` (текст существенно на русском) `+5`.
+* **Штрафы:** обязательный `ISTQB` `−15` (помечается в `missing_skills`), `Mobile` в заголовке `−10`, `TS`/`JS`/`Java`/`C#`/`.NET` `−5`, `Selenium` `−5`, высокий английский (`fluent`/`native`/`C1`/`C2`) `−5`.
+* Итог ограничивается диапазоном `0–100`; формируются списки `matched_skills` (включая бонус-теги) и `missing_skills`.
 
 **Сохранение и авто-бэкапы:**
 * Дедупликация по каноническому хэшу `(company, title)` с сохранением ручных статусов и заметок.
 * Перед запуском `main.py run` создаётся бэкап `data/jobs.db` (`backup_database(keep=5)`, не чаще 1 раза в день, последние 5 копий в `data/backup/`).
 
-*(Пока не реализовано — в [ROADMAP.md](ROADMAP.md): аудит `WORK_FORMAT_RESTRICTION_PATTERNS` / `AMERICA_TIMEZONE_PATTERNS`, авто-архив пропавших из выдачи N прогонов подряд, `config/fit_checklist.md` и AI-скилл пост-проверки описаний.)*
+*(Пока не реализовано — в [ROADMAP.md](ROADMAP.md): авто-архив пропавших из выдачи N прогонов подряд, `config/fit_checklist.md` и AI-скилл пост-проверки описаний.)*
 
 ---
 
@@ -158,7 +159,7 @@ ID = SHA256(f"{normalized(company)}::{normalized(title)}")[:16]
 * Колонки: статус, Match Score (%), вакансия/компания и стек, локация/формат, зарплата, источник и бейдж статуса ссылки (`is_direct` / `verified` / `not_found` / `unchecked`), действия.
 * Кнопка **«Откликнуться напрямую ↗»** (если найдена `official_url`) и вторичная ссылка **«Источник ↗»** (`source_url`).
 * **Интерактивная сортировка на лету:** по Match Score (%) и по дате обнаружения (сначала свежие).
-* **Фильтры и табы:** поиск, фильтрация по регионам (**Казахстан / СНГ**, **Европа**, **Азия**, **Австралия**, **Worldwide**), статусам и совпадению 70%+.
+* **Фильтры и табы:** при открытии по умолчанию активен фильтр **«Новые»**; поиск, фильтрация по регионам (**Казахстан / СНГ**, **Европа**, **Азия**, **Австралия**, **Worldwide**), статусам и совпадению 70%+.
 * Встроенный генератор Cover Letter под стек кандидата.
 
 > 💡 **Как обновить HTML после правок в трекере:** выполните команду `.venv/bin/python main.py digest`. Она за 3 секунды считает статусы и заметки из `job_tracker.md`, обновит базу, разгрузит архив и перегенерирует `digest.html`.
@@ -176,8 +177,9 @@ ID = SHA256(f"{normalized(company)}::{normalized(title)}")[:16]
 * `blacklist` — стоп-слова в названиях и компании в черном списке.
 * `salary` — зарплатные ожидания и валюта.
 
-### 2. Резюме кандидата (`config/user_resume.md`)
-Текстовый профиль вашего опыта и навыков. Используется модулем `CoverLetterService` для персонализации сопроводительных писем под требования вакансий.
+### 2. Резюме кандидата и правила Cover Letter
+* `config/user_resume.md` и 3 варианта HTML/PDF в `cv/current/{en,ru}/` (`Mobile QA`, `AQA`, `Web/Backend`) — выбираются автоматически по требованиям вакансии.
+* `config/cover_letter_guidelines.md` — SSOT-правила генерации писем (структура, лимит 1200 символов тела, сферы, стоп-клише, AI-пункты `manual`/`auto`). Используется скиллом `.agents/skills/cover-letter/SKILL.md` и CLI `main.py cover-letter <ID> --ai-prompt` (без обрезки текста, с `official_url`).
 
 ### 3. Локальные контакты рекрутеров (`config/company_contacts.local.yaml`)
 Приватный YAML-файл (в `.gitignore`, пример — `config/company_contacts.example.yaml`) с контактами HR/рекрутеров по `slug` или названию компании. Автоматически подмешивается в `custom_notes` при загрузке профиля.
@@ -208,6 +210,7 @@ JOOBLE_API_KEY=your_jooble_api_key
 job_search/
 ├── config/
 │   ├── search_profile.yaml     # SSOT: ключевые слова, стек, регионы, ATS компании, блэклист
+│   ├── cover_letter_guidelines.md # SSOT: правила и шаблоны генерации Cover Letter
 │   ├── company_contacts.local.yaml # Локальные контакты HR/рекрутеров (в .gitignore)
 │   ├── user_resume.example.md  # Пример резюме кандидата
 │   └── user_resume.md          # Резюме кандидата для персонализации Cover Letter

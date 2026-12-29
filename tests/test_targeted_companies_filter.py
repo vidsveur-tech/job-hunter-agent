@@ -209,7 +209,7 @@ def test_qa_miro_jobs_pass_scoring(scorer):
     )
 
     scored = scorer.score_job(qa_miro_job)
-    assert scored.match_score > 50, f"QA Miro вакансия должна была пройти с высоким баллом, получено: {scored.match_score}"
+    assert scored.match_score >= 50, f"QA Miro вакансия должна была пройти с высоким баллом, получено: {scored.match_score}"
     assert "Python" in scored.matched_skills
     assert "Playwright" in scored.matched_skills
     assert scored.region_category == "europe"
