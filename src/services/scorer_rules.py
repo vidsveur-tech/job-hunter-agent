@@ -256,6 +256,24 @@ OTHER_LANG_PENALTY_RE: Pattern[str] = re.compile(
     r"\b(?:typescript|ts|javascript|js|java)\b|(?:(?:\b|_)c\s*#(?!\w)|(?:\b|_)csharp(?:\b|_)|(?:\b|\s|_)\.net(?:\b|_))"
 )
 SELENIUM_RE: Pattern[str] = re.compile(r"\bselenium\b|\bselenium[\s_-]*webdriver\b")
+HIGH_ENGLISH_PENALTY_RE: Pattern[str] = re.compile(
+    r"\bfluent\b(?!\s+(?:api|interface|ui|design|builder)\b)"
+    r"|\bnative[\s/-]*(?:level\s+)?(?:in\s+)?english\b"
+    r"|\benglish\b[^\n.;]{0,30}\bnative\b"
+    r"|\b[cс][12]\b"
+    r"|\b(?:свободн(?:ый|ым|ое|ого)\s+(?:владение\s+)?английск\w*|носител\w*\s+английск\w*)\b"
+)
+_CYRILLIC_RE: Pattern[str] = re.compile(r"[а-яёА-ЯЁ]")
+_LATIN_RE: Pattern[str] = re.compile(r"[a-zA-Z]")
+
+
+def is_russian_text(text: str) -> bool:
+    """Возвращает True, если текст вакансии существенно на русском языке."""
+    cyrillic_count = len(_CYRILLIC_RE.findall(text))
+    if cyrillic_count < 10:
+        return False
+    latin_count = len(_LATIN_RE.findall(text))
+    return (cyrillic_count / (cyrillic_count + latin_count)) >= 0.2
 
 _ISTQB_REQ_KW = (
     r"(?:required|mandatory|must[\s-]?have|is\s+a\s+must|essential|обязател\w*|требует\w*)"

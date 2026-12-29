@@ -491,10 +491,16 @@ class JobScorer:
             whitelist_bonus = getattr(scoring_rules, "whitelist_bonus", 5) if scoring_rules else 5
             bonus_tags.append("Whitelist (priority company)")
 
+        # 7.2 Бонус +5 баллов за вакансию на русском языке
+        russian_bonus = 5 if scorer_rules.is_russian_text(combined_text) else 0
+        if russian_bonus:
+            bonus_tags.append("RU")
+
         # 8. Штрафы (не баним жестко, но понижаем в выдаче)
         mobile_penalty = 10 if scorer_rules.MOBILE_TITLE_RE.search(title_lower) else 0
         other_lang_penalty = 5 if scorer_rules.OTHER_LANG_PENALTY_RE.search(text_lower) else 0
         selenium_penalty = 5 if scorer_rules.SELENIUM_RE.search(text_lower) else 0
+        high_english_penalty = 5 if scorer_rules.HIGH_ENGLISH_PENALTY_RE.search(text_lower) else 0
         istqb_required = scorer_rules.has_required_istqb(text_lower)
         istqb_penalty = 15 if istqb_required else 0
 
@@ -532,9 +538,11 @@ class JobScorer:
             + anywhere_bonus
             + crypto_igaming_bonus
             + whitelist_bonus
+            + russian_bonus
             - mobile_penalty
             - other_lang_penalty
             - selenium_penalty
+            - high_english_penalty
             - istqb_penalty
         )
         total_score = max(0, min(100, total_score))

@@ -915,7 +915,7 @@ def test_ai_ml_bonus_scoring(sample_profile):
     )
     scored_no_ai = scorer.score_job(job_no_ai)
     assert "AI / ИИ" not in scored_no_ai.matched_skills
-    assert scored_ai.match_score == scored_no_ai.match_score + 10
+    assert scored_ai.match_score == scored_no_ai.match_score + 10 + 5  # +10 AI, +5 RU
 
 
 def test_automation_bonus_no_double_counting(sample_profile):
@@ -1366,7 +1366,8 @@ def test_istqb_required_penalty_and_missing_skill(sample_profile, desc):
 
     assert scorer.is_blacklisted(req_job)[0] is False
     assert "ISTQB (required)" in req_scored.missing_skills
-    assert req_scored.match_score == max(0, base_scored.match_score - 15)
+    ru_bonus = 5 if "RU" in req_scored.matched_skills else 0
+    assert req_scored.match_score == max(0, base_scored.match_score + ru_bonus - 15)
 
 
 @pytest.mark.parametrize(
@@ -1401,7 +1402,8 @@ def test_istqb_optional_no_penalty(sample_profile, desc):
     opt_scored = scorer.score_job(opt_job)
 
     assert "ISTQB (required)" not in opt_scored.missing_skills
-    assert opt_scored.match_score == base_scored.match_score
+    ru_bonus = 5 if "RU" in opt_scored.matched_skills else 0
+    assert opt_scored.match_score == base_scored.match_score + ru_bonus
 
 
 def test_new_primary_weights_and_bonuses(sample_profile):
@@ -1486,7 +1488,7 @@ def test_worldwide_anywhere_bonus(sample_profile):
     any_scored = scorer.score_job(any_job)
 
     assert "Worldwide / из любой точки мира" in any_scored.matched_skills
-    assert any_scored.match_score == base_scored.match_score + 10
+    assert any_scored.match_score == base_scored.match_score + 10 + 5  # +10 Worldwide, +5 RU
 
 
 def test_secondary_group_weights():
@@ -1529,6 +1531,72 @@ def test_secondary_group_weights():
     # Все сразу без потолка (2 + 2 + 1 + 3*6 = 23)
     all_desc = "Agile Pytest Allure Docker RabbitMQ Postman RESTful SQL GitLab CI/CD"
     assert scorer.score_job(base_job.model_copy(update={"description_full": all_desc})).match_score == base_score + 23
+
+
+def test_russian_bonus_and_high_english_penalty(sample_profile):
+    scorer = JobScorer(sample_profile)
+    base_job = JobPosting(
+        external_id="lang-base",
+        source="Test",
+        title="QA Engineer",
+        company="RegularTech",
+        location="Europe / Remote",
+        direct_url="https://example.com/lang-base",
+        description_full="Python Playwright testing web services and API.",
+    )
+    base_score = scorer.score_job(base_job).match_score
+
+    # Вакансия на русском -> +5
+    ru_job = base_job.model_copy(
+        update={
+            "title": "QA Engineer / Тестировщик",
+            "description_full": "Python Playwright. Автотесты для веб-сервисов и проверка API.",
+        }
+    )
+    ru_scored = scorer.score_job(ru_job)
+    assert "RU" in ru_scored.matched_skills
+    assert ru_scored.match_score == base_score + 5 + 10  # +5 RU, +10 Automation ("автотесты")
+
+    # Английская с единичным русским словом -> без +5
+    mostly_en_job = base_job.model_copy(
+        update={"description_full": "Python Playwright testing web services and API in Moscow (Москва)."}
+    )
+    mostly_en_scored = scorer.score_job(mostly_en_job)
+    assert "RU" not in mostly_en_scored.matched_skills
+    assert mostly_en_scored.match_score == base_score
+
+    # Штраф -5 за fluent / native english / C1 / C2
+    for phrase in (
+        "Fluent English required",
+        "Native English speaker",
+        "English level: native",
+        "English C1 or higher",
+        "Level C2 English",
+        "Свободный английский",
+        "Носитель английского языка",
+        "Английский С1+",
+    ):
+        if any(ord(c) >= 1040 for c in phrase):
+            # Убираем влияние бонуса RU для чистой проверки штрафа на длинном EN-тексте
+            pen_job = base_job.model_copy(
+                update={
+                    "description_full": (
+                        "Python Playwright testing web services and API, writing checks, reviewing results, "
+                        f"and collaborating with the product team daily. {phrase}"
+                    )
+                }
+            )
+        else:
+            pen_job = base_job.model_copy(
+                update={"description_full": f"Python Playwright testing web services and API. {phrase}"}
+            )
+        assert scorer.score_job(pen_job).match_score == base_score - 5, phrase
+
+    # Fluent API не должен штрафоваться
+    fluent_api_job = base_job.model_copy(
+        update={"description_full": "Python Playwright testing web services and fluent API builder."}
+    )
+    assert scorer.score_job(fluent_api_job).match_score == base_score
 
 
 
