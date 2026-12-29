@@ -192,22 +192,23 @@ search_profile:
       - "Playwright"
       - "API"
     secondary:
-      - "Docker"
-      - "Allure"
-      - "Jira"
-      - "GitHub Actions"
-      - "FastAPI"
-      - "CI/CD"
-      - "Selenium"
-      - "Postman"
-      - "GitLab CI/CD"
-      - "SQL"
       - "Pytest"
-      - "MongoDB"
-      - "PostgreSQL"
-      - "MySQL"
+      - "Allure"
+      - "Postman"
+      - "FastAPI"
+      - "Swagger"
       - "REST"
       - "GraphQL"
+      - "SQL"
+      - "PostgreSQL"
+      - "MySQL"
+      - "MongoDB"
+      - "GitHub Actions"
+      - "GitLab"
+      - "CI/CD"
+      - "Docker"
+      - "RabbitMQ"
+      - "Agile"
 
   # Белый список целевых компаний (приоритетные работодатели)
   whitelist:
@@ -217,6 +218,7 @@ search_profile:
       - "Flipper"
       - "hermeneutic Investments"
       - "hermeneutic"
+      - "EPAM"
 
   # Черный список (исключения)
   blacklist:
@@ -426,6 +428,7 @@ search_profile:
     automation_bonus: 10
     ai_ml_bonus: 10
     crypto_igaming_bonus: 5
+    whitelist_bonus: 5
 
   # Прямой сбор вакансий через публичные ATS API (списки company slug / board token)
   ats:

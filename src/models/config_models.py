@@ -27,7 +27,7 @@ class SkillsConfig(BaseModel):
 
 
 class WhitelistConfig(BaseModel):
-    companies: List[str] = Field(default_factory=list)  # Reserved: not yet wired in JobScorer
+    companies: List[str] = Field(default_factory=list)
 
 
 class BlacklistConfig(BaseModel):
@@ -75,6 +75,7 @@ class ScoringRulesConfig(BaseModel):
     automation_bonus: int = 10
     ai_ml_bonus: int = 10
     crypto_igaming_bonus: int = 5
+    whitelist_bonus: int = 5
 
 
 class TimezonesConfig(BaseModel):

@@ -9,6 +9,7 @@ from src.models.config_models import (
     SearchProfile,
     SkillsConfig,
     TimezonesConfig,
+    WhitelistConfig,
     WorkFormatConfig,
 )
 from src.models.job import JobPosting, SalaryInfo
@@ -341,7 +342,7 @@ def test_scorer_ideal_region_bonus(sample_profile):
         description_full="Python Playwright Pytest API SQL Docker",
     )
     scored_kz = scorer.score_job(job_kz)
-    assert scored_kz.match_score >= 70
+    assert scored_kz.match_score == 57
 
     # Вакансия из Европы (подходящий регион, но без идеального бонуса)
     job_eu = JobPosting(
@@ -393,7 +394,7 @@ def test_scorer_high_match(sample_profile):
         description_full="We need an expert in Python, Playwright, Pytest, Selenium, REST API, SQL, Docker, Allure, Kubernetes.",
     )
     scored = scorer.score_job(job)
-    assert scored.match_score >= 80
+    assert scored.match_score == 60
     assert "Python" in scored.matched_skills
     assert "Playwright" in scored.matched_skills
 
@@ -509,7 +510,7 @@ def test_updated_profile_skills_scoring():
         description_full="Python3 Playwright REST API Pytest Docker CI/CD PostgreSQL",
     )
     scored_full = scorer.score_job(job_full)
-    assert scored_full.match_score >= 85
+    assert scored_full.match_score == 61
     assert scored_full.region_category == "europe"
     assert set(scored_full.missing_skills) == set()
     assert "Python" in scored_full.matched_skills
@@ -914,7 +915,57 @@ def test_ai_ml_bonus_scoring(sample_profile):
     )
     scored_no_ai = scorer.score_job(job_no_ai)
     assert "AI / ИИ" not in scored_no_ai.matched_skills
-    assert scored_ai.match_score > scored_no_ai.match_score
+    assert scored_ai.match_score == scored_no_ai.match_score + 10
+
+
+def test_automation_bonus_no_double_counting(sample_profile):
+    scorer = JobScorer(sample_profile)
+    base_job = JobPosting(
+        external_id="auto-base",
+        source="Test",
+        title="QA Engineer",
+        company="RegularTech",
+        location="Europe / Remote",
+        direct_url="https://example.com/auto-base",
+        description_full="Python Playwright API.",
+    )
+    auto_job = base_job.model_copy(
+        update={
+            "external_id": "auto-only",
+            "description_full": "Python Playwright API. Test automation framework.",
+        }
+    )
+    base_scored = scorer.score_job(base_job)
+    auto_scored = scorer.score_job(auto_job)
+    assert "Automation" in auto_scored.matched_skills
+    assert auto_scored.match_score == base_scored.match_score + 10
+
+
+def test_whitelist_company_bonus_and_tag(sample_profile):
+    sample_profile.whitelist = WhitelistConfig(companies=["EPAM", "Flipper Devices"])
+    scorer = JobScorer(sample_profile)
+
+    base_job = JobPosting(
+        external_id="wl-base",
+        source="Test",
+        title="QA Engineer",
+        company="RegularTech",
+        location="Europe / Remote",
+        direct_url="https://example.com/wl-base",
+        description_full="Python Playwright API.",
+    )
+    wl_job = base_job.model_copy(
+        update={
+            "external_id": "wl-epam",
+            "company": "EPAM Systems",
+        }
+    )
+    base_scored = scorer.score_job(base_job)
+    wl_scored = scorer.score_job(wl_job)
+
+    assert "Whitelist (priority company)" not in base_scored.matched_skills
+    assert "Whitelist (priority company)" in wl_scored.matched_skills
+    assert wl_scored.match_score == base_scored.match_score + 5
 
 
 def test_crypto_igaming_bonus_scoring(sample_profile):
@@ -1351,6 +1402,134 @@ def test_istqb_optional_no_penalty(sample_profile, desc):
 
     assert "ISTQB (required)" not in opt_scored.missing_skills
     assert opt_scored.match_score == base_scored.match_score
+
+
+def test_new_primary_weights_and_bonuses(sample_profile):
+    scorer = JobScorer(sample_profile)
+    base_job = JobPosting(
+        external_id="w-base",
+        source="Test",
+        title="QA Engineer",
+        company="RegularTech",
+        location="Europe / Remote",
+        direct_url="https://example.com/w-base",
+        description_full="",
+    )
+    base_score = scorer.score_job(base_job).match_score
+
+    assert scorer.score_job(base_job.model_copy(update={"description_full": "Python"})).match_score == base_score + 10
+    assert scorer.score_job(base_job.model_copy(update={"description_full": "Playwright"})).match_score == base_score + 10
+    assert scorer.score_job(base_job.model_copy(update={"description_full": "API"})).match_score == base_score + 5
+    assert scorer.score_job(base_job.model_copy(update={"description_full": "REST endpoints"})).match_score == base_score + 5
+    # Конкретные протоколы/контракты перенесены в secondary и не должны срабатывать как API
+    proto_only = scorer.score_job(base_job.model_copy(update={"description_full": "Swagger OpenAPI GraphQL"}))
+    assert "API" not in proto_only.matched_skills
+    assert proto_only.match_score == base_score
+    # Обычное английское слово 'rest' не должно давать бонус за API
+    rest_noise = scorer.score_job(base_job.model_copy(update={"description_full": "work with the rest of the team"}))
+    assert "API" not in rest_noise.matched_skills
+    assert rest_noise.match_score == base_score
+    assert scorer.score_job(base_job.model_copy(update={"description_full": "Backend"})).match_score == base_score + 5
+    assert scorer.score_job(base_job.model_copy(update={"description_full": "бэкэнд"})).match_score == base_score + 5
+    assert scorer.score_job(base_job.model_copy(update={"description_full": "Web app testing"})).match_score == base_score + 5
+    assert scorer.score_job(base_job.model_copy(update={"description_full": "frontend UI testing"})).match_score == base_score + 5
+    assert scorer.score_job(base_job.model_copy(update={"description_full": "Chrome DevTools"})).match_score == base_score + 5
+    # Шум вроде webhook / webinar не считается за Web
+    noise_scored = scorer.score_job(base_job.model_copy(update={"description_full": "webhook webinar"}))
+    assert "Web" not in noise_scored.matched_skills
+    assert noise_scored.match_score == base_score
+
+    # Mobile в заголовке снова штрафуется на -10
+    mobile_job = base_job.model_copy(update={"title": "Mobile QA Engineer"})
+    assert scorer.score_job(mobile_job).match_score == max(0, base_score - 10)
+
+
+def test_other_lang_and_selenium_penalties(sample_profile):
+    scorer = JobScorer(sample_profile)
+    base_job = JobPosting(
+        external_id="pen-base",
+        source="Test",
+        title="QA Engineer",
+        company="RegularTech",
+        location="Europe / Remote",
+        direct_url="https://example.com/pen-base",
+        description_full="Python Playwright",
+    )
+    base_score = scorer.score_job(base_job).match_score
+
+    for lang in ("TypeScript", "Java", "JavaScript", "C#"):
+        job = base_job.model_copy(update={"description_full": f"Python Playwright {lang}"})
+        assert scorer.score_job(job).match_score == base_score - 5, lang
+
+    sel_job = base_job.model_copy(update={"description_full": "Python Playwright Selenium"})
+    assert scorer.score_job(sel_job).match_score == base_score - 5
+
+    both_job = base_job.model_copy(update={"description_full": "Python Playwright Selenium Java"})
+    assert scorer.score_job(both_job).match_score == base_score - 10
+
+
+def test_worldwide_anywhere_bonus(sample_profile):
+    scorer = JobScorer(sample_profile)
+    base_job = JobPosting(
+        external_id="any-base",
+        source="Test",
+        title="QA Engineer",
+        company="RegularTech",
+        location="Europe / Remote",
+        direct_url="https://example.com/any-base",
+        description_full="Python Playwright",
+    )
+    any_job = base_job.model_copy(
+        update={"description_full": "Python Playwright. Работа из любой точки мира."}
+    )
+    base_scored = scorer.score_job(base_job)
+    any_scored = scorer.score_job(any_job)
+
+    assert "Worldwide / из любой точки мира" in any_scored.matched_skills
+    assert any_scored.match_score == base_scored.match_score + 10
+
+
+def test_secondary_group_weights():
+    profile = SearchProfile(
+        keywords=KeywordsConfig(mandatory_any=["QA"], role_modifiers=["engineer"]),
+        skills=SkillsConfig(
+            primary=["Python", "Playwright", "API"],
+            secondary=[
+                "Pytest", "Allure", "Postman", "FastAPI", "Swagger",
+                "REST", "GraphQL", "SQL", "PostgreSQL", "MySQL", "MongoDB",
+                "GitHub Actions", "GitLab", "CI/CD", "Docker", "RabbitMQ", "Agile",
+            ],
+        ),
+    )
+    scorer = JobScorer(profile)
+    base_job = JobPosting(
+        external_id="sec-base",
+        source="Test",
+        title="QA Engineer",
+        company="RegularTech",
+        location="Europe / Remote",
+        direct_url="https://example.com/sec-base",
+        description_full="",
+    )
+    base_score = scorer.score_job(base_job).match_score
+
+    # Одиночные навыки
+    assert scorer.score_job(base_job.model_copy(update={"description_full": "Agile Scrum"})).match_score == base_score + 2
+    assert scorer.score_job(base_job.model_copy(update={"description_full": "Pytest"})).match_score == base_score + 3
+    assert scorer.score_job(base_job.model_copy(update={"description_full": "Allure"})).match_score == base_score + 3
+    assert scorer.score_job(base_job.model_copy(update={"description_full": "Docker"})).match_score == base_score + 2
+    assert scorer.score_job(base_job.model_copy(update={"description_full": "RabbitMQ"})).match_score == base_score + 1
+
+    # Группы (каждая начисляется 1 раз, даже при нескольких совпадениях внутри)
+    assert scorer.score_job(base_job.model_copy(update={"description_full": "Postman FastAPI Swagger OpenAPI"})).match_score == base_score + 3
+    assert scorer.score_job(base_job.model_copy(update={"description_full": "RESTful GraphQL"})).match_score == base_score + 3
+    assert scorer.score_job(base_job.model_copy(update={"description_full": "SQL PostgreSQL MySQL MongoDB"})).match_score == base_score + 3
+    assert scorer.score_job(base_job.model_copy(update={"description_full": "GitHub Actions GitLab CI/CD"})).match_score == base_score + 3
+
+    # Все сразу без потолка (2 + 2 + 1 + 3*6 = 23)
+    all_desc = "Agile Pytest Allure Docker RabbitMQ Postman RESTful SQL GitLab CI/CD"
+    assert scorer.score_job(base_job.model_copy(update={"description_full": all_desc})).match_score == base_score + 23
+
 
 
 

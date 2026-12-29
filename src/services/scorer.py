@@ -400,14 +400,33 @@ class JobScorer:
         title_lower = job.title.lower()
         loc_lower = (job.location or "").lower()
 
-        # 1. Совпадение первичных навыков (Primary skills: вес до 45 баллов)
+        # 1. Совпадение первичных навыков (фиксированные баллы: Python +10, Playwright +10, API +5)
         matched_primary: List[str] = []
         missing_primary: List[str] = []
+        primary_weights = {
+            "python": 10,
+            "playwright": 10,
+            "api": 5,
+            "backend": 5,
+            "web": 5,
+        }
+        primary_score = 0.0
         for skill in self.profile.skills.primary:
             if self._match_skill(skill, text_lower):
                 matched_primary.append(skill)
+                primary_score += primary_weights.get(skill.lower().strip(), 0)
             else:
                 missing_primary.append(skill)
+
+        # Отдельные бонусы за Backend (+5) и Web (+5), если их нет в profile.skills.primary
+        bonus_tags: List[str] = []
+        primary_lower_set = {s.lower().strip() for s in self.profile.skills.primary}
+        if "backend" not in primary_lower_set and self._match_skill("backend", text_lower):
+            primary_score += 5
+            bonus_tags.append("Backend")
+        if "web" not in primary_lower_set and self._match_skill("web", text_lower):
+            primary_score += 5
+            bonus_tags.append("Web")
 
         # 2. Совпадение вторичных навыков (Secondary skills: вес до 20 баллов)
         matched_secondary: List[str] = []
@@ -428,51 +447,80 @@ class JobScorer:
 
         role_score = min(role_points, 15)  # макс 15 баллов
 
-        # 4. Правило 6: Бонус за Automation (дополнительные баллы второй очереди: 10 баллов)
+        # 4. Правило 6: Бонус за Automation (дополнительные баллы: 10 баллов, без двойного учёта в secondary_score)
+        scoring_rules = getattr(self.profile, "scoring_rules", None)
         automation_bonus = 0
         has_automation = any(pat_re.search(text_lower) for pat_re in scorer_rules.AUTOMATION_RES)
         if has_automation:
-            scoring_rules = getattr(self.profile, "scoring_rules", None)
             automation_bonus = scoring_rules.automation_bonus if scoring_rules else 10
             if "Automation" not in matched_primary and "Automation" not in matched_secondary:
-                matched_secondary.append("Automation")
+                bonus_tags.append("Automation")
 
-        # 5. Правило 7: Бонус за AI / LLM / ИИ (дополнительные баллы: 10 баллов)
+        # 5. Правило 7: Бонус за AI / LLM / ИИ (дополнительные баллы: 10 баллов, без двойного учёта в secondary_score)
         ai_bonus = 0
         has_ai = any(pat_re.search(text_lower) for pat_re in scorer_rules.AI_RES)
         if has_ai:
-            scoring_rules = getattr(self.profile, "scoring_rules", None)
             ai_bonus = scoring_rules.ai_ml_bonus if scoring_rules else 10
             if "AI / ИИ" not in matched_secondary:
-                matched_secondary.append("AI / ИИ")
+                bonus_tags.append("AI / ИИ")
 
         # 6. Бонус за идеальный целевой регион / часовой пояс (UTC+5..+12, Казахстан, Азия, ANZ)
         timezone_bonus = 0
         if any(r in loc_lower for r in scorer_rules.IDEAL_REGIONS_KEYWORDS) or reg_cat in ("cis_kz", "asia", "australia"):
             timezone_bonus = 5
 
+        # 6.1 Бонус +10 баллов за явную работу "из любой точки мира" / worldwide (RUSSIA_ABROAD_ALLOWED_PATTERNS)
+        anywhere_bonus = 0
+        anywhere_text = f"{text_lower}\n{loc_lower}"
+        if any(pat_re.search(anywhere_text) for pat_re in scorer_rules.RUSSIA_ABROAD_ALLOWED_RES):
+            anywhere_bonus = 10
+            bonus_tags.append("Worldwide / из любой точки мира")
+
         # 7. Бонус +5 баллов за Crypto / iGaming (по домену TARGET_BOARDS или ключевым словам)
         crypto_igaming_bonus = 0
         has_target_domain = bool(job.domain and job.domain.lower() in scorer_rules.TARGET_DOMAINS)
         has_crypto_igaming_kw = any(kw in text_lower for kw in scorer_rules.CRYPTO_IGAMING_KEYWORDS)
         if has_target_domain or has_crypto_igaming_kw:
-            scoring_rules = getattr(self.profile, "scoring_rules", None)
             crypto_igaming_bonus = getattr(scoring_rules, "crypto_igaming_bonus", 5) if scoring_rules else 5
+
+        # 7.1 Бонус +5 баллов за компанию из whitelist.companies + пометка в matched_skills
+        whitelist_bonus = 0
+        company_lower = job.company.lower()
+        whitelist_companies = getattr(getattr(self.profile, "whitelist", None), "companies", []) or []
+        if any(wc.lower() in company_lower for wc in whitelist_companies if wc.strip()):
+            whitelist_bonus = getattr(scoring_rules, "whitelist_bonus", 5) if scoring_rules else 5
+            bonus_tags.append("Whitelist (priority company)")
 
         # 8. Штрафы (не баним жестко, но понижаем в выдаче)
         mobile_penalty = 10 if scorer_rules.MOBILE_TITLE_RE.search(title_lower) else 0
+        other_lang_penalty = 5 if scorer_rules.OTHER_LANG_PENALTY_RE.search(text_lower) else 0
+        selenium_penalty = 5 if scorer_rules.SELENIUM_RE.search(text_lower) else 0
         istqb_required = scorer_rules.has_required_istqb(text_lower)
         istqb_penalty = 15 if istqb_required else 0
 
-        # 9. Расчет составляющих скора
-        primary_total = len(self.profile.skills.primary) or 1
-        primary_score = (len(matched_primary) / primary_total) * 45.0  # макс 45 баллов
-
-        if self.profile.skills.secondary:
-            sec_saturation = min(5, len(self.profile.skills.secondary))
-            secondary_score = min(20.0, (len(matched_secondary) / sec_saturation) * 20.0)  # макс 20 баллов
-        else:
-            secondary_score = 0.0
+        # 9. Расчет составляющих скора: secondary по фиксированным группам (без потолка и усреднения)
+        matched_sec_lower = {s.lower().strip() for s in matched_secondary}
+        secondary_score = 0.0
+        # Одиночные навыки:
+        if "agile" in matched_sec_lower:
+            secondary_score += 2
+        if "pytest" in matched_sec_lower:
+            secondary_score += 3
+        if "allure" in matched_sec_lower:
+            secondary_score += 3
+        if "docker" in matched_sec_lower:
+            secondary_score += 2
+        if "rabbitmq" in matched_sec_lower:
+            secondary_score += 1
+        # Группы (каждая начисляется 1 раз):
+        if matched_sec_lower & {"postman", "fastapi", "swagger", "openapi"}:
+            secondary_score += 3
+        if matched_sec_lower & {"rest", "graphql"}:
+            secondary_score += 3
+        if matched_sec_lower & {"sql", "postgresql", "mysql", "mongodb"}:
+            secondary_score += 3
+        if matched_sec_lower & {"github actions", "gitlab", "gitlab ci/cd", "ci/cd"}:
+            secondary_score += 3
 
         total_score = int(
             primary_score
@@ -481,8 +529,12 @@ class JobScorer:
             + automation_bonus
             + ai_bonus
             + timezone_bonus
+            + anywhere_bonus
             + crypto_igaming_bonus
+            + whitelist_bonus
             - mobile_penalty
+            - other_lang_penalty
+            - selenium_penalty
             - istqb_penalty
         )
         total_score = max(0, min(100, total_score))
@@ -491,7 +543,7 @@ class JobScorer:
             missing_primary.append("ISTQB (required)")
 
         job.match_score = total_score
-        job.matched_skills = matched_primary + matched_secondary
+        job.matched_skills = matched_primary + matched_secondary + bonus_tags
         job.missing_skills = missing_primary
 
         return job

@@ -142,7 +142,20 @@ IDEAL_REGIONS_KEYWORDS: List[str] = [
 SKILL_PATTERNS: Dict[str, List[str]] = {
     "python": [r"\bpython\b", r"\bpython3\b", r"\bpy\b"],
     "playwright": [r"\bplaywright\b"],
-    "api": [r"\bapi\b", r"\bapis\b", r"\brest[\s_-]*api\b", r"\brestful\b", r"\brest\b", r"\brest[\s_-]*assured\b", r"\bapi[\s-]*(?:тестирован|test|automat)"],
+    "api": [
+        r"\bapi\b", r"\bapis\b", r"\bapi[\s-]*(?:тестирован\w*|тест\w*|test\w*|automat\w*)",
+        r"\b(?:endpoints?|эндпоинт\w*)\b",
+        r"\bhttp[\s-]*(?:requests?|запрос\w*)\b",
+    ],
+    "backend": [r"\bbackend\b", r"\bback[- ]?end\b", r"\bбэкенд\w*\b", r"\bбэкэнд\w*\b", r"\bбэк[- ]?энд\w*\b", r"\bбэк[- ]?енд\w*\b", r"\bсерверн\w+\s+(?:част\w+|логик\w+|тестирован\w+)\b", r"\bmicroservices?\b", r"\bмикросервис\w*\b"],
+    "web": [
+        r"\bweb[\s-]*(?:app|apps|application|applications|ui|ux|testing|test|automation|qa|aqa|platform|platforms|portal|portals|service|services|product|products|client|clients|based|frontend|front-end|browser|interface)\b",
+        r"\bfrontend\b", r"\bfront[- ]?end\b", r"\bфронтенд\w*\b",
+        r"\bвеб[\s-]*(?:приложен\w*|интерфейс\w*|сервис\w*|платформ\w*|портал\w*|тестирован\w*|клиент\w*|продукт\w*|автоматизац\w*|сайт\w*)\b",
+        r"\bui[\s/_-]+(?:test\w*|automat\w*|qa)\b",
+        r"\bbrowser[\s-]*(?:test\w*|automat\w*)\b",
+        r"\bdev[\s_-]*tools\b",
+    ],
     "docker": [r"\bdocker\b", r"\bcontainerization\b", r"\bконтейнериз"],
     "allure": [r"\ballure\b", r"\ballure[\s_-]*report\b", r"\ballure[\s_-]*testops\b"],
     "jira": [r"\bjira\b", r"\bджира\b"],
@@ -151,13 +164,20 @@ SKILL_PATTERNS: Dict[str, List[str]] = {
     "ci/cd": [r"\bci[\s/_-]*cd\b", r"\bci\b", r"\bcontinuous[\s_-]*integration\b"],
     "selenium": [r"\bselenium\b", r"\bselenium[\s_-]*webdriver\b"],
     "postman": [r"\bpostman\b"],
+    "gitlab": [r"\bgitlab\b"],
     "gitlab ci/cd": [r"\bgitlab(?:[\s/_-]*ci(?:[\s/_-]*cd)?)?\b"],
+    "agile": [r"\bagile\b", r"\bscrum\b", r"\bkanban\b"],
+    "swagger": [r"\bswagger\b", r"\bopenapi\b"],
+    "rabbitmq": [r"\brabbit[\s_-]*mq\b", r"\brabbit\b"],
     "sql": [r"\bsql\b", r"\brdbms\b"],
     "pytest": [r"\bpytest\b", r"\bpy\.test\b"],
     "mongodb": [r"\bmongodb\b", r"\bmongo\b"],
     "postgresql": [r"\bpostgresql\b", r"\bpostgres\b", r"\bpsql\b"],
     "mysql": [r"\bmysql\b"],
-    "rest": [r"\brest\b", r"\brestful\b", r"\brest[\s_-]*api\b"],
+    "rest": [
+        r"\brest[\s_-]*(?:api|apis|service|services|endpoint|endpoints|client|assured|test\w*|automat\w*)\b",
+        r"\brestful\b",
+    ],
     "graphql": [r"\bgraphql\b", r"\bgql\b"],
     "k6": [r"\bk6\b"],
     "kubernetes": [r"\bkubernetes\b", r"\bk8s\b"],
@@ -232,6 +252,10 @@ AI_RES: Tuple[Pattern[str], ...] = tuple(re.compile(p) for p in AI_PATTERNS)
 AUTOMATION_RES: Tuple[Pattern[str], ...] = tuple(re.compile(p) for p in AUTOMATION_PATTERNS)
 HYBRID_ONSITE_TITLE_RE: Pattern[str] = re.compile(r"\b(?:hybrid|гибрид|on-?site)\b")
 MOBILE_TITLE_RE: Pattern[str] = re.compile(r"\bmobile\b")
+OTHER_LANG_PENALTY_RE: Pattern[str] = re.compile(
+    r"\b(?:typescript|ts|javascript|js|java)\b|(?:(?:\b|_)c\s*#(?!\w)|(?:\b|_)csharp(?:\b|_)|(?:\b|\s|_)\.net(?:\b|_))"
+)
+SELENIUM_RE: Pattern[str] = re.compile(r"\bselenium\b|\bselenium[\s_-]*webdriver\b")
 
 _ISTQB_REQ_KW = (
     r"(?:required|mandatory|must[\s-]?have|is\s+a\s+must|essential|обязател\w*|требует\w*)"
