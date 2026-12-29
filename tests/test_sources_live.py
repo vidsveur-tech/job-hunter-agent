@@ -20,10 +20,11 @@ from src.fetchers import (
     RecruiteeFetcher,
     RemoteOKFetcher,
     TeamtailorFetcher,
-    WorkableFetcher,
 )
 
-# Только 14 бесплатных источников (без квот RapidAPI / Adzuna / Jooble)
+# Только 13 бесплатных источников (без квот RapidAPI / Adzuna / Jooble).
+# WorkableFetcher временно исключён 2026-12-29: apply.workable.com возвращает
+# HTTP 429 с Retry-After ~9 часов (32130с) при повторных запросах с одного IP.
 FREE_FETCHERS = [
     pytest.param(HeadHunterFetcher, id="hh"),
     pytest.param(EPAMFetcher, id="epam"),
@@ -33,7 +34,6 @@ FREE_FETCHERS = [
     pytest.param(GreenhouseFetcher, id="greenhouse"),
     pytest.param(AshbyFetcher, id="ashby"),
     pytest.param(TeamtailorFetcher, id="teamtailor"),
-    pytest.param(WorkableFetcher, id="workable"),
     pytest.param(RecruiteeFetcher, id="recruitee"),
     pytest.param(JobicyFetcher, id="jobicy"),
     pytest.param(HimalayasFetcher, id="himalayas"),
