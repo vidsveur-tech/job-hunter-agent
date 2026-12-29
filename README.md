@@ -106,17 +106,55 @@
 * Вакансии со статусом `not_found` (или `is_closed_candidate` при проверке кандидата) **не удаляются и не архивируются** — остаются с откликом через `source_url`.
 
 **Расчет Match Score (0–100) для прошедших:**
-* **Primary (`skills.primary` + теги `Backend`/`Web`):** `Python` `+10`, `Playwright` `+10`, `API` `+5`, `Backend` `+5`, `Web` `+5`.
-* **Secondary (`skills.secondary`, фиксированные баллы без усреднения):** одиночные — `Pytest` `+3`, `Allure` `+3`, `Agile` `+2`, `Docker` `+2`, `RabbitMQ` `+1`; группы (по 1 разу) — `Postman`/`FastAPI`/`Swagger`/`OpenAPI` `+3`, `REST`/`GraphQL` `+3`, `SQL`/`PostgreSQL`/`MySQL`/`MongoDB` `+3`, `GitHub Actions`/`GitLab`/`CI/CD` `+3`.
-* **Бонусы:** `role_modifiers` в заголовке (по `+5`, макс. `+15`), `Automation` `+10`, `AI / ИИ` `+10`, `Worldwide / из любой точки мира` `+10`, целевой регион/таймзона (`cis_kz`/`asia`/`australia`) `+5`, `Crypto / iGaming` `+5`, `whitelist.companies` `+5`, `RU` (текст существенно на русском) `+5`.
-* **Штрафы:** обязательный `ISTQB` `−15` (помечается в `missing_skills`), `Mobile` в заголовке `−10`, `TS`/`JS`/`Java`/`C#`/`.NET` `−5`, `Selenium` `−5`, высокий английский (`fluent`/`native`/`C1`/`C2`) `−5`.
-* Итог ограничивается диапазоном `0–100`; формируются списки `matched_skills` (включая бонус-теги) и `missing_skills`.
+Итог ограничивается диапазоном `0–100`; формируются списки `matched_skills` (включая бонус-теги) и `missing_skills`.
+
+| Категория | Навык / условие | Баллы |
+| :--- | :--- | :---: |
+| **Primary** | `Python` | `+10` |
+| **Primary** | `Playwright` | `+10` |
+| **Primary** | `API` | `+5` |
+| **Primary** *(тег)* | `Backend` | `+5` |
+| **Primary** *(тег)* | `Web` | `+5` |
+
+| Secondary (фиксированные, без усреднения) | Тип | Баллы |
+| :--- | :--- | :---: |
+| `Pytest` | одиночный | `+3` |
+| `Allure` | одиночный | `+3` |
+| `Agile` | одиночный | `+2` |
+| `Docker` | одиночный | `+2` |
+| `RabbitMQ` | одиночный | `+1` |
+| `Postman` / `FastAPI` / `Swagger` / `OpenAPI` | группа (1 раз) | `+3` |
+| `REST` / `GraphQL` | группа (1 раз) | `+3` |
+| `SQL` / `PostgreSQL` / `MySQL` / `MongoDB` | группа (1 раз) | `+3` |
+| `GitHub Actions` / `GitLab` / `CI/CD` | группа (1 раз) | `+3` |
+
+| Бонусы (не попадают в `missing_skills`) | Баллы |
+| :--- | :---: |
+| `role_modifiers` в заголовке (`+5` за совпадение) | до `+15` |
+| `Automation` | `+10` |
+| `AI / ИИ` | `+10` |
+| `Worldwide / из любой точки мира` | `+10` |
+| Целевой регион / таймзона (`cis_kz` / `asia` / `australia`) | `+5` |
+| `Crypto / iGaming` | `+5` |
+| `whitelist.companies` (включая `EPAM`) | `+5` |
+| `RU` (текст существенно на русском) | `+5` |
+
+| Штрафы | Баллы |
+| :--- | :---: |
+| Обязательный `ISTQB` *(добавляется в `missing_skills`)* | `−15` |
+| `Mobile` в заголовке | `−10` |
+| Другие языки (`TS` / `JS` / `Java` / `C#` / `.NET`) | `−5` |
+| `Selenium` | `−5` |
+| Высокий английский (`fluent` / `native` / `C1` / `C2`) | `−5` |
 
 **Сохранение и авто-бэкапы:**
-* Дедупликация по каноническому хэшу `(company, title)` с сохранением ручных статусов и заметок.
+* Дедупликация по каноническому хэшу `(company, title)` с сохранением ручных статусов и заметок (глубокая очистка fuzzy-дублей и не-IT ролей — отдельный ручной скилл `.agents/skills/job-dedup-and-cleaning/`).
 * Перед запуском `main.py run` создаётся бэкап `data/jobs.db` (`backup_database(keep=5)`, не чаще 1 раза в день, последние 5 копий в `data/backup/`).
 
-*(Пока не реализовано — в [ROADMAP.md](ROADMAP.md): авто-архив пропавших из выдачи N прогонов подряд, `config/fit_checklist.md` и AI-скилл пост-проверки описаний.)*
+**Смысловая пост-проверка (`config/fit_checklist.md` + скилл `.agents/skills/job-fit-check/`):**
+* После `main.py run` проверяет только `status='new'` по скрытым блокерам (`geo` только при явном ограничении, замаскированный офис/гибрид, таймзона, стек, `C1/C2` и 3-й язык, качество объявления; размытые формулировки вроде *«Advanced proficiency in English»* не исключаются) и выводит одно компактное сообщение без таблицы. Ничего не архивирует до подтверждения пользователя.
+
+*(Пока не реализовано — в [ROADMAP.md](ROADMAP.md): авто-архив пропавших из выдачи N прогонов подряд и зацикливание пайплайна.)*
 
 ---
 
@@ -211,6 +249,7 @@ job_search/
 ├── config/
 │   ├── search_profile.yaml     # SSOT: ключевые слова, стек, регионы, ATS компании, блэклист
 │   ├── cover_letter_guidelines.md # SSOT: правила и шаблоны генерации Cover Letter
+│   ├── fit_checklist.md        # SSOT: чек-лист скрытых блокеров для пост-проверки вакансий
 │   ├── company_contacts.local.yaml # Локальные контакты HR/рекрутеров (в .gitignore)
 │   ├── user_resume.example.md  # Пример резюме кандидата
 │   └── user_resume.md          # Резюме кандидата для персонализации Cover Letter

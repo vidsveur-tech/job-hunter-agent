@@ -4,6 +4,7 @@
 > * Документация проекта и гайд: [README.md](file:///Users/vsu/PersonalProjects/job_search/README.md)
 > * Резюме кандидата: [config/user_resume.md](file:///Users/vsu/PersonalProjects/job_search/config/user_resume.md)
 > * Правила Cover Letter (SSOT): [config/cover_letter_guidelines.md](file:///Users/vsu/PersonalProjects/job_search/config/cover_letter_guidelines.md) и скилл [.agents/skills/cover-letter/SKILL.md](file:///Users/vsu/PersonalProjects/job_search/.agents/skills/cover-letter/SKILL.md)
+> * Чек-лист пост-проверки вакансий (SSOT): [config/fit_checklist.md](file:///Users/vsu/PersonalProjects/job_search/config/fit_checklist.md) и скилл [.agents/skills/job-fit-check/SKILL.md](file:///Users/vsu/PersonalProjects/job_search/.agents/skills/job-fit-check/SKILL.md)
 > * Профиль поиска (SSOT): [config/search_profile.yaml](file:///Users/vsu/PersonalProjects/job_search/config/search_profile.yaml)
 > * Активный трекер вакансий (без отказов/пропусков): [job_tracker.md](file:///Users/vsu/PersonalProjects/job_search/job_tracker.md)
 > * Архив вакансий (отказы и пропуски): [data/job_tracker_archive.md](file:///Users/vsu/PersonalProjects/job_search/data/job_tracker_archive.md)
@@ -104,3 +105,6 @@
 5. **Быстрое обновление статуса вакансии из чата:**
    * *Пользователь:* «Отправила резюме в Miro» / «Отказ по EPAM» / «Скрой вакансию X» / «Собеседование в Y на 25.10 в 14:00».
    * *Агент:* Ни в коем случае не читает Markdown-файлы через контекст! Сразу запускает `.venv/bin/python main.py update "<ID_или_компания>" --status <status> --notes "<заметка>" [--url "<ссылка>"]` и дает мгновенный лаконичный ответ.
+6. **Пост-проверка новых вакансий по чек-листу:**
+   * *Пользователь:* «Проверь новые вакансии по чек-листу» (или сразу после ежедневного поиска по расписанию).
+   * *Агент:* Следует скиллу `.agents/skills/job-fit-check/SKILL.md` и правилам [config/fit_checklist.md](file:///Users/vsu/PersonalProjects/job_search/config/fit_checklist.md) — выводит одно компактное сообщение (`✅ Подходят` / `⚠️ Спорно` / `❌ Предлагаю в архив`), не исключает размытые формулировки английского (*«Advanced proficiency in English»*) и ничего не архивирует до подтверждения. *(Глубокая очистка fuzzy-дублей и не-IT ролей — отдельный ручной скилл `.agents/skills/job-dedup-and-cleaning/`.)*
