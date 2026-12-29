@@ -932,14 +932,10 @@
                                         </a>
                                         <button type="button"
                                                 class="btn btn-secondary"
-                                                id="btn-cl-{{ loop.index }}"
+                                                id="btn-copy-id-{{ loop.index }}"
                                                 data-id="{{ job.id }}"
-                                                data-title="{{ job.title }}"
-                                                data-company="{{ job.company }}"
-                                                data-skills="{{ job.matched_skills | join(', ') }}"
-                                                data-url="{{ apply_link }}"
-                                                onclick="openCoverLetterFromBtn(this)">
-                                            Cover Letter ✍️
+                                                onclick="copyJobId(this)">
+                                            📋 Копировать ID
                                         </button>
                                     </div>
                                     {% else %}
@@ -948,14 +944,10 @@
                                     </a>
                                     <button type="button"
                                             class="btn btn-secondary"
-                                            id="btn-cl-{{ loop.index }}"
+                                            id="btn-copy-id-{{ loop.index }}"
                                             data-id="{{ job.id }}"
-                                            data-title="{{ job.title }}"
-                                            data-company="{{ job.company }}"
-                                            data-skills="{{ job.matched_skills | join(', ') }}"
-                                            data-url="{{ apply_link }}"
-                                            onclick="openCoverLetterFromBtn(this)">
-                                        Cover Letter ✍️
+                                            onclick="copyJobId(this)">
+                                        📋 Копировать ID
                                     </button>
                                     {% endif %}
                                 </div>
@@ -971,27 +963,7 @@
         </div>
     </div>
 
-    <!-- Modal for Cover Letter -->
-    <div class="modal" id="coverLetterModal">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h3 class="modal-title" id="modalJobTitle">Cover Letter</h3>
-                <button class="close-btn" onclick="closeModal()">&times;</button>
-            </div>
-            <div class="modal-body">
-                <p style="font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 0.75rem;">
-                    Персонализированный текст для отклика на вакансию:
-                </p>
-                <textarea id="coverLetterText" readonly></textarea>
-                <div style="display: flex; gap: 0.75rem; justify-content: flex-end;">
-                    <button class="btn btn-secondary" onclick="closeModal()">Закрыть</button>
-                    <button class="btn btn-primary" onclick="copyCoverLetter()">📋 Скопировать в буфер</button>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <div class="toast" id="toast">✓ Скопировано в буфер обмена!</div>
+    <div class="toast" id="toast">✓ ID скопирован в буфер обмена!</div>
 
     <script>
         const searchInput = document.getElementById('searchInput');
@@ -1112,55 +1084,37 @@
             });
         });
 
-        function openCoverLetterFromBtn(btn) {
-            openCoverLetter(
-                btn.dataset.id || '',
-                btn.dataset.title || '',
-                btn.dataset.company || '',
-                btn.dataset.skills || '',
-                btn.dataset.url || ''
-            );
-        }
+        function copyJobId(btn) {
+            const id = btn.dataset.id || '';
+            if (!id) return;
 
-        function openCoverLetter(id, title, company, skills, url) {
-            const modal = document.getElementById('coverLetterModal');
-            document.getElementById('modalJobTitle').innerText = `${title} — ${company}`;
+            const showToast = () => {
+                const toast = document.getElementById('toast');
+                toast.textContent = `✓ ID скопирован: ${id}`;
+                toast.classList.add('show');
+                setTimeout(() => {
+                    toast.classList.remove('show');
+                }, 2500);
+            };
 
-            const isRu = /[а-яА-Я]/.test(title + company);
-            let letter = '';
-
-            if (isRu) {
-                letter = `Здравствуйте!\n\nМеня заинтересовала позиция ${title} в компании ${company}.\n\nМой практический опыт автоматизации тестирования и стек (${skills || 'Python, Playwright, Pytest, REST API, CI/CD, SQL'}) отлично соотносятся с задачами вашей команды:\n• Опыт построения надежных E2E и API автотестов на Python;\n• Интеграция проверок в CI/CD (GitLab CI / GitHub Actions), оптимизация времени регресса;\n• Глубокое понимание тест-дизайна, работа с базами данных и отчетами Allure.\n\nБуду рад обсудить возможность применения моих навыков в ваших проектах.\n\nСсылка на вакансию: ${url}\nС уважением!`;
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(id).then(showToast).catch(() => fallbackCopy(id, showToast));
             } else {
-                letter = `Dear Hiring Team at ${company},\n\nI am writing to express my strong interest in the ${title} role.\n\nWith extensive hands-on experience in QA Automation (${skills || 'Python, Playwright, Pytest, REST API, CI/CD, SQL'}), I am confident in my ability to make an immediate positive impact on your team:\n• Designing resilient and scalable test automation frameworks for Web and REST APIs;\n• Integrating automated test pipelines into CI/CD workflows, significantly speeding up release cycles;\n• Strong background in quality processes, test planning, and defect analysis.\n\nI look forward to the opportunity to discuss how my engineering background aligns with ${company}'s goals.\n\nVacancy URL: ${url}\nBest regards!`;
+                fallbackCopy(id, showToast);
             }
-
-            document.getElementById('coverLetterText').value = letter;
-            modal.classList.add('open');
         }
 
-        function closeModal() {
-            document.getElementById('coverLetterModal').classList.remove('open');
+        function fallbackCopy(text, onDone) {
+            const temp = document.createElement('textarea');
+            temp.value = text;
+            temp.style.position = 'fixed';
+            temp.style.opacity = '0';
+            document.body.appendChild(temp);
+            temp.select();
+            document.execCommand('copy');
+            document.body.removeChild(temp);
+            onDone();
         }
-
-        function copyCoverLetter() {
-            const textarea = document.getElementById('coverLetterText');
-            textarea.select();
-            navigator.clipboard.writeText(textarea.value);
-
-            const toast = document.getElementById('toast');
-            toast.classList.add('show');
-            setTimeout(() => {
-                toast.classList.remove('show');
-            }, 3000);
-        }
-
-        window.onclick = function(event) {
-            const modal = document.getElementById('coverLetterModal');
-            if (event.target === modal) {
-                closeModal();
-            }
-        };
 
         filterJobs();
     </script>
