@@ -758,14 +758,6 @@
                 <div class="label">📨 Отклики</div>
                 <div class="value" style="color: #0e7490;">{{ stats.applied | default(0) }}</div>
             </div>
-            <div class="stat-card" style="border-left: 3px solid #e11d48;">
-                <div class="label">❌ Отказы</div>
-                <div class="value" style="color: #be123c;">{{ stats.rejected | default(0) }}</div>
-            </div>
-            <div class="stat-card" style="border-left: 3px solid #64748b;">
-                <div class="label">🚫 Пропуски</div>
-                <div class="value" style="color: #475569;">{{ stats.archived | default(0) }}</div>
-            </div>
             <div class="stat-card stat-score">
                 <div class="label">Топ Match Score</div>
                 <div class="value">
@@ -800,15 +792,20 @@
                 <button class="tab-btn" data-filter="applied">📨 Отклики ({{ stats.applied | default(0) }})</button>
                 <button class="tab-btn active" data-filter="new">🔥 Новые ({{ stats.new | default(0) }})</button>
                 <button class="tab-btn" data-filter="postponed">⏳ Отложенные ({{ stats.postponed | default(0) }})</button>
-                <button class="tab-btn" data-filter="rejected">❌ Отказы ({{ stats.rejected | default(0) }})</button>
                 {% if region_counts.russia %}<button class="tab-btn" data-filter="russia">🇷🇺 Россия ({{ region_counts.russia }})</button>{% endif %}
                 <button class="tab-btn" data-filter="europe">🇪🇺 Европа ({{ region_counts.europe }})</button>
                 <button class="tab-btn" data-filter="cis_kz">🇰🇿 СНГ ({{ region_counts.cis_kz }})</button>
                 {% if region_counts.asia %}<button class="tab-btn" data-filter="asia">🌏 Азия ({{ region_counts.asia }})</button>{% endif %}
                 {% if region_counts.australia %}<button class="tab-btn" data-filter="australia">🇦🇺 Австралия ({{ region_counts.australia }})</button>{% endif %}
-                <button class="tab-btn" data-filter="global">🌐 Global ({{ region_counts.global }})</button>
-                <button class="tab-btn" data-filter="high-match">🎯 Топ 70%+</button>
-                <button class="tab-btn" data-filter="ats" style="border-color: rgba(52, 211, 153, 0.4); color: #34d399;">⚡ Новые ATS компании</button>
+                {% set ns = namespace(high_match=0, ats=0) %}
+                {% for job in all_jobs %}
+                    {% if job.match_score >= 70 %}{% set ns.high_match = ns.high_match + 1 %}{% endif %}
+                    {% set src_l = (job.source or '') | lower %}
+                    {% if 'lever' in src_l or 'greenhouse' in src_l or 'ashby' in src_l %}{% set ns.ats = ns.ats + 1 %}{% endif %}
+                {% endfor %}
+                <button class="tab-btn" data-filter="global">🌐 Global ({{ region_counts.global + (region_counts.other | default(0)) }})</button>
+                <button class="tab-btn" data-filter="high-match">🎯 Топ 70%+ ({{ ns.high_match }})</button>
+                <button class="tab-btn" data-filter="ats" style="border-color: rgba(52, 211, 153, 0.4); color: #34d399;">⚡ ATS компании ({{ ns.ats }})</button>
             </div>
         </div>
 
@@ -1028,10 +1025,6 @@
                     matchesTab = status === 'new';
                 } else if (currentFilter === 'postponed') {
                     matchesTab = status === 'postponed';
-                } else if (currentFilter === 'rejected') {
-                    matchesTab = status === 'rejected';
-                } else if (currentFilter === 'archived') {
-                    matchesTab = status === 'archived';
                 } else if (currentFilter === 'high-match') {
                     matchesTab = score >= 70;
                 } else if (currentFilter === 'russia') {
