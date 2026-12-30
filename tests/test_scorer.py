@@ -1490,6 +1490,23 @@ def test_worldwide_anywhere_bonus(sample_profile):
     assert "Worldwide / из любой точки мира" in any_scored.matched_skills
     assert any_scored.match_score == base_scored.match_score + 10 + 5  # +10 Worldwide, +5 RU
 
+    # Маркетинговое "worldwide" в описании не должно давать бонус
+    marketing_job = base_job.model_copy(
+        update={"description_full": "Python Playwright. Over 10 million active users worldwide."}
+    )
+    marketing_scored = scorer.score_job(marketing_job)
+    assert "Worldwide / из любой точки мира" not in marketing_scored.matched_skills
+    assert marketing_scored.match_score == base_scored.match_score
+
+    # Явное "Remote Worldwide" в описании и "Worldwide" в локации должны давать бонус
+    remote_ww_job = base_job.model_copy(
+        update={"description_full": "Python Playwright. Offer: Remote Worldwide."}
+    )
+    assert "Worldwide / из любой точки мира" in scorer.score_job(remote_ww_job).matched_skills
+
+    loc_ww_job = base_job.model_copy(update={"location": "Worldwide"})
+    assert "Worldwide / из любой точки мира" in scorer.score_job(loc_ww_job).matched_skills
+
 
 def test_secondary_group_weights():
     profile = SearchProfile(

@@ -101,7 +101,8 @@ RUSSIA_ABROAD_ALLOWED_PATTERNS: List[str] = [
     r"за\s+рубежом",
     r"за\s+пределами\s+(?:рф|россии)",
     r"\bвне\s+(?:рф|россии)\b",
-    r"\bworldwide\b",
+    r"\b(?:remote(?:ly)?|hiring|hire|work(?:ing)?|open|available|from|anywhere)\s+worldwide\b",
+    r"\bworldwide\s+(?:remote|role|position|hiring|candidates?|eligibility|team)\b",
     r"\bwork\s+from\s+anywhere\b",
     r"\banywhere\s+in\s+the\s+world\b",
 ]

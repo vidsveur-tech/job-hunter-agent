@@ -480,10 +480,13 @@ class JobScorer:
         if any(r in loc_lower for r in scorer_rules.IDEAL_REGIONS_KEYWORDS) or reg_cat in ("cis_kz", "asia", "australia"):
             timezone_bonus = 5
 
-        # 6.1 Бонус +10 баллов за явную работу "из любой точки мира" / worldwide (RUSSIA_ABROAD_ALLOWED_PATTERNS)
+        # 6.1 Бонус +10 баллов за явную работу "из любой точки мира" / worldwide
         anywhere_bonus = 0
-        anywhere_text = f"{text_lower}\n{loc_lower}"
-        if any(pat_re.search(anywhere_text) for pat_re in scorer_rules.RUSSIA_ABROAD_ALLOWED_RES):
+        if (
+            any(pat_re.search(text_lower) for pat_re in scorer_rules.RUSSIA_ABROAD_ALLOWED_RES)
+            or any(pat_re.search(loc_lower) for pat_re in scorer_rules.RUSSIA_ABROAD_ALLOWED_RES)
+            or bool(re.search(r"\bworldwide\b", loc_lower))
+        ):
             anywhere_bonus = 10
             bonus_tags.append("Worldwide / из любой точки мира")
 
