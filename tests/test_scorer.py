@@ -796,18 +796,24 @@ def test_grade_junior_blocked(sample_profile):
     assert is_blocked is True
     assert "Junior" in reason
 
-    # 2. Стажер в названии
-    job_trainee = JobPosting(
-        external_id="grade-trainee",
-        source="Test",
-        title="Стажер / Ученик QA-инженер",
-        company="AnyTech",
-        direct_url="https://example.com/trainee",
-        description_full="Python Playwright",
-    )
-    is_blocked, reason = scorer.is_blacklisted(job_trainee)
-    assert is_blocked is True
-    assert "Junior" in reason
+    # 2. Стажер / Internship / Стажировка / Traineeship в названии
+    for title in (
+        "Стажер / Ученик QA-инженер",
+        "QA Automation Internship",
+        "Стажировка QA-инженер (Python)",
+        "QA Engineer Traineeship",
+    ):
+        job_trainee = JobPosting(
+            external_id=f"grade-{abs(hash(title))}",
+            source="Test",
+            title=title,
+            company="AnyTech",
+            direct_url="https://example.com/trainee",
+            description_full="Python Playwright",
+        )
+        is_blocked, reason = scorer.is_blacklisted(job_trainee)
+        assert is_blocked is True, title
+        assert "Junior" in reason, title
 
     # 3. Junior в описании
     job_desc_jun = JobPosting(
@@ -1491,18 +1497,29 @@ def test_worldwide_anywhere_bonus(sample_profile):
     assert any_scored.match_score == base_scored.match_score + 10 + 5  # +10 Worldwide, +5 RU
 
     # Маркетинговое "worldwide" в описании не должно давать бонус
-    marketing_job = base_job.model_copy(
-        update={"description_full": "Python Playwright. Over 10 million active users worldwide."}
-    )
-    marketing_scored = scorer.score_job(marketing_job)
-    assert "Worldwide / из любой точки мира" not in marketing_scored.matched_skills
-    assert marketing_scored.match_score == base_scored.match_score
+    for phrase in (
+        "Over 10 million active users worldwide.",
+        "Join our worldwide team to build great products.",
+    ):
+        marketing_job = base_job.model_copy(
+            update={"description_full": f"Python Playwright. {phrase}"}
+        )
+        marketing_scored = scorer.score_job(marketing_job)
+        assert "Worldwide / из любой точки мира" not in marketing_scored.matched_skills, phrase
+        assert marketing_scored.match_score == base_scored.match_score, phrase
 
-    # Явное "Remote Worldwide" в описании и "Worldwide" в локации должны давать бонус
-    remote_ww_job = base_job.model_copy(
-        update={"description_full": "Python Playwright. Offer: Remote Worldwide."}
-    )
-    assert "Worldwide / из любой точки мира" in scorer.score_job(remote_ww_job).matched_skills
+    # Явные remote/hiring-контексты "worldwide" в описании и "Worldwide" в локации должны давать бонус
+    for phrase in (
+        "Offer: Remote Worldwide.",
+        "Worldwide remote role.",
+        "We hire worldwide.",
+        "Hiring worldwide across time zones.",
+        "Our engineering org is distributed worldwide.",
+    ):
+        remote_ww_job = base_job.model_copy(
+            update={"description_full": f"Python Playwright. {phrase}"}
+        )
+        assert "Worldwide / из любой точки мира" in scorer.score_job(remote_ww_job).matched_skills, phrase
 
     loc_ww_job = base_job.model_copy(update={"location": "Worldwide"})
     assert "Worldwide / из любой точки мира" in scorer.score_job(loc_ww_job).matched_skills
@@ -1673,6 +1690,26 @@ def test_non_en_ru_description_language_filter():
         ),
     })
     assert scorer.check_filter(ru_job).blocked is False
+
+    # Иврит (>= 20 символов и >= 15 слов) -> блокируется
+    he_job = de_job.model_copy(update={
+        "external_id": "lang-he-1",
+        "description_full": (
+            "אנחנו מחפשים מהנדס בדיקות אוטומציה מנוסה להצטרף לצוות שלנו ולבנות "
+            "בדיקות אמינות ומתקדמות עבור המערכות והשירותים שלנו בענן."
+        ),
+    })
+    res_he = scorer.check_filter(he_job)
+    assert res_he.blocked is True
+    assert res_he.code == "language_text"
+    assert "HE" in res_he.reason
+
+    # Иврит с >= 20 символами, но < 15 слов -> не отсеивается (guard len(words) < 15)
+    he_short_words_job = de_job.model_copy(update={
+        "external_id": "lang-he-short-words",
+        "description_full": "מהנדסבדיקותאוטומציהמנוסהלצוותפיתוח https://example.com/very/long/url/to/pass/length/check",
+    })
+    assert scorer.check_filter(he_short_words_job).blocked is False
 
     # Короткое описание (< 80 символов) не отсеивается
     short_job = de_job.model_copy(update={

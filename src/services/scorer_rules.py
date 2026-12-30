@@ -101,8 +101,8 @@ RUSSIA_ABROAD_ALLOWED_PATTERNS: List[str] = [
     r"за\s+рубежом",
     r"за\s+пределами\s+(?:рф|россии)",
     r"\bвне\s+(?:рф|россии)\b",
-    r"\b(?:remote(?:ly)?|hiring|hire|work(?:ing)?|open|available|from|anywhere)\s+worldwide\b",
-    r"\bworldwide\s+(?:remote|role|position|hiring|candidates?|eligibility|team)\b",
+    r"\b(?:remote(?:ly)?|hiring|hire|work(?:ing)?|open|available|from|anywhere|distributed)\s+worldwide\b",
+    r"\bworldwide\s+(?:remote|role|position|hiring|candidates?|eligibility)\b",
     r"\bwork\s+from\s+anywhere\b",
     r"\banywhere\s+in\s+the\s+world\b",
 ]
@@ -308,11 +308,11 @@ def detect_non_en_ru_language(text: str) -> Optional[str]:
         return None
     if is_russian_text(text):
         return None
-    if len(_HEBREW_RE.findall(text)) >= 20:
-        return "he"
     words = [w.lower() for w in _WORD_RE.findall(text[:2000])]
     if len(words) < 15:
         return None
+    if len(_HEBREW_RE.findall(text)) >= 20:
+        return "he"
 
     en_hits = sum(1 for w in words if w in _EN_STOP_WORDS)
     best_lang: Optional[str] = None
