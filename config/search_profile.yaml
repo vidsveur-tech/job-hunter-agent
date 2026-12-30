@@ -191,6 +191,28 @@ search_profile:
     - "Коста-Рика"
     - "Panama"
     - "Панама"
+    # Индия
+    - "India"
+    - "Индия"
+    - "Bengaluru"
+    - "Bangalore"
+    - "Mumbai"
+    - "Delhi"
+    - "New Delhi"
+    - "Hyderabad"
+    - "Pune"
+    - "Chennai"
+    - "Kolkata"
+    - "Noida"
+    - "Gurgaon"
+    - "Gurugram"
+    - "Ahmedabad"
+    - "Jaipur"
+    - "Kochi"
+    - "Thiruvananthapuram"
+    - "Coimbatore"
+    - "Indore"
+    - "Chandigarh"
 
   # Настройки часовых поясов (UTC)
   timezones:

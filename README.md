@@ -65,11 +65,11 @@
 | **Arbeitnow** | `www.arbeitnow.com/api/job-board-api` | `page=1..5` (без фильтров remote/QA на API) | `mandatory_any`, `remote_only` (`item["remote"]`) | Бесплатно |
 | **Adzuna** | `api.adzuna.com/v1/api/jobs/{country}/search/{page}` | Ротация стран по дням (`sg`, `au`, `nz`, `de`, `nl`, `at`, `es`, `it`, `fr`, `pl`), `what`: `QA Engineer` / `QA Automation`, `results_per_page=50`, `page=1..2` | Определение `is_remote` по тексту (далее `scorer.py`) | `ADZUNA_APP_ID` + `ADZUNA_APP_KEY` |
 | **JSearch (RapidAPI)** | `jsearch.p.rapidapi.com/search-v2` | Ротация по 2 страны/день (`de, at`, `nl, cz`, `pl, hu`, `es, it`, `pt, ro`, `gb, sg`, `au, nz`), `query="QA Engineer"`, `country={cc}` (**не `us`**), `num_pages=1`, `date_posted=week`, `work_from_home=true`, `employment_types=FULLTIME,CONTRACTOR` | — (далее `scorer.py`) | `RAPIDAPI_KEY` (2 req/день = **60/мес**) |
-| **Active Jobs DB (RapidAPI)** | `active-jobs-db.p.rapidapi.com/active-ats` | `time_frame=24h`, `limit=100`, `description_format=text`, `ai_work_arrangement=Remote OK,Remote Solely`, `organization_agency=exclude`, `title=QA OR "Quality Assurance" OR SDET OR "Test Automation" OR AQA`, `location_advanced=!'United States'` | — (далее `scorer.py`) | `RAPIDAPI_KEY` (1 req/день = **30/мес**) |
-| **LinkedIn Jobs (RapidAPI)** | `linkedin-job-search-api.p.rapidapi.com/active-jb` | То же, что Active Jobs DB + **`exclude_ats_duplicate=true`** (убирает дубли с `/active-ats`) | — (далее `scorer.py`) | `RAPIDAPI_KEY` (1 req/день = **30/мес**) |
+| **Active Jobs DB (RapidAPI)** | `active-jobs-db.p.rapidapi.com/active-ats` | `time_frame=24h`, `limit=10`, `description_format=text`, `ai_work_arrangement=Remote OK,Remote Solely`, `organization_agency=exclude`, `title=QA OR "Quality Assurance" OR SDET OR "Test Automation" OR AQA`, `location_advanced=!'United States'` | — (далее `scorer.py`) | `RAPIDAPI_KEY` (1 req/день; Basic: `25 req / 250 jobs` в мес) |
+| **LinkedIn Jobs (RapidAPI)** | `linkedin-job-search-api.p.rapidapi.com/active-jb` | То же, что Active Jobs DB + **`exclude_ats_duplicate=true`** (убирает дубли с `/active-ats`) | — (далее `scorer.py`) | `RAPIDAPI_KEY` (1 req/день; Basic: `25 req / 250 jobs` в мес) |
 | **Jooble** | `jooble.org/api/{api_key}` | `keywords`: `QA`, `QA Engineer`, `SDET`, `Software Tester`; `location`: `Europe`, `United Kingdom`, `Germany`, `Spain`, `Poland`, `Singapore`, `Australia` (**без США**); `page=1` | Определение `is_remote` по тексту (далее `scorer.py`) | `JOOBLE_API_KEY` (лимит **100 req/день**) |
 
-> 💡 **Экономия квот:** `Active Jobs DB` и `LinkedIn Jobs` настроены на **1 запрос/день (30/мес)**, `JSearch` — на **2 запроса/день (60/мес)** (ротация по 2 страны); все 3 исключают США уже на стороне API.
+> 💡 **Экономия квот:** `Active Jobs DB` и `LinkedIn Jobs` настроены на **1 запрос/день, `limit=10`** (на тарифе Basic: `25 req / 250 jobs` в мес), `JSearch` — на **2 запроса/день (60/мес)** (ротация по 2 страны); все 3 исключают США уже на стороне API.
 
 ---
 
@@ -80,7 +80,7 @@
 1. **Чёрный список компаний** (`blacklist.companies`).
 2. **Обязательные ключевые слова в заголовке** (`keywords.mandatory_any`, 16 терминов: `QA`, `Quality Assurance`, `Quality Engineer`, `SQA`, `Software Engineer in Test`, `Тестировщик`, `Автотестировщик`, `Инженер по тестированию`, `Автоматизатор тестирования`, `Test Engineer`, `Testing Engineer`, `Test Automation`, `Test Development`, `AQA`, `SDET`, `tester`).
 3. **Стоп-слова в заголовке** (`blacklist.stop_words_in_title` — поддерживает `*`; включает `Teamlead`, `Тимлид`, `Principal`, `Staff`, `Стажёр`; `Mobile` вынесен в штраф `−10` баллов).
-4. **Исключённые регионы** (`excluded_regions`, включая РФ и США): проверяется в локации, заголовке и контексте описания (`only/based/located/reside/authorized/living/legal/citizens/residents/remote in|within <region>`). Для РФ действует исключение (`RUSSIA_ABROAD_ALLOWED_PATTERNS`): если в описании есть `из любой точки мира`, `из-за границы`, `worldwide` и т.п. (и нет запрета `только рф` / `на территории рф`) — вакансия пропускается.
+4. **Исключённые регионы** (`excluded_regions`, включая РФ, США и Индию): проверяется в локации, заголовке и контексте описания (`only/based/located/reside/authorized/living/legal/citizens/residents/remote in|within <region>`). Для РФ действует исключение (`RUSSIA_ABROAD_ALLOWED_PATTERNS`): если в описании есть `из любой точки мира`, `из-за границы`, `worldwide` с remote/hiring-контекстом и т.п. (и нет запрета `только рф` / `на территории рф`) — вакансия пропускается.
 5. **Стоп-фразы в описании** (`blacklist.stop_words_in_description` — поддерживает `*`).
 6. **Таймзоны и ограничения Америки (`UTC-`)** (`AMERICA_TIMEZONE_PATTERNS`, если `timezones.strict_filter=true`; ослаблены 2026-12-28: убраны `|team` и голый `latin america`).
 7. **Формат работы (`work_format.remote_only=true`)**:
@@ -91,9 +91,9 @@
    * пустое описание без явного подтверждения удалёнки (`remote`, `remotely`, `удален*`, `удалён*`, `wfh`, `anywhere`, `RUSSIA_ABROAD_ALLOWED_PATTERNS`).
 8. **Исключённые URL** (`EXCLUDED_URL_PATTERNS` — ссылки на агрегаторы/регионы США, Costa Rica, LATAM).
 9. **Непрофильный переходный стек** (`DISALLOWED_MIGRATION_PATTERNS`, например Java-миграции, Gonkey).
-10. **Грейд (`_check_grade_level`)**: отсев `Junior` / `Intern` / `Стажер` / `Стажёр`.
+10. **Грейд (`_check_grade_level`)**: отсев `Junior` / `Intern` / `Internship` / `Стажер` / `Стажёр` / `Стажировка` / `Trainee` / `Traineeship`.
 11. **Языки разработки (`_check_disallowed_languages`)**: отсев вакансий на `Java`, `JavaScript`, `C#`, `Go`, `Kotlin` без `Python`.
-11.1. **Язык описания (`detect_non_en_ru_language`)**: отсев вакансий с описанием (`description_full` ≥ 80 символов и ≥ 15 слов) не из `work_format.languages` (`ru`, `en`); заголовок не проверяется (`code="language_text"`).
+11.1. **Язык описания (`detect_non_en_ru_language`)**: отсев вакансий с описанием (`description_full` ≥ 80 символов и ≥ 15 слов) не из `work_format.languages` (`ru`, `en`), включая иврит (`he`, от 20 символов); заголовок не проверяется (`code="language_text"`).
 12. **Порог зарплаты (`_check_salary_threshold`)**: отсев ниже минимального порога (`150 000 ₽`, курсы `USD: 82`, `EUR: 88`); без указания ЗП — оставляются.
 13. **Свежесть по `published_at` (`_check_freshness`)**: отсев вакансий старше `max_age_days` (по умолчанию `14` дней; записи без даты не отсеиваются).
 
@@ -133,7 +133,7 @@
 | `role_modifiers` в заголовке (`+5` за совпадение) | до `+15` |
 | `Automation` | `+10` |
 | `AI / ИИ` | `+10` |
-| `Worldwide / из любой точки мира` | `+10` |
+| `Worldwide / из любой точки мира` *(в описании — с remote/hiring-контекстом)* | `+10` |
 | Целевой регион / таймзона (`cis_kz` / `asia` / `australia`) | `+5` |
 | `Crypto / iGaming` | `+5` |
 | `whitelist.companies` (включая `EPAM`) | `+5` |
@@ -197,7 +197,7 @@ ID = SHA256(f"{normalized(company)}::{normalized(title)}")[:16]
 * Колонки: статус, Match Score (%), вакансия/компания и стек, локация/формат, зарплата, источник и бейдж статуса ссылки (`is_direct` / `verified` / `not_found` / `unchecked`), действия.
 * Кнопка **«Откликнуться напрямую ↗»** (если найдена `official_url`) и вторичная ссылка **«Источник ↗»** (`source_url`).
 * **Интерактивная сортировка на лету:** по Match Score (%) и по дате обнаружения (сначала свежие).
-* **Фильтры и табы:** при открытии по умолчанию активен фильтр **«Новые»**; поиск, фильтрация по регионам (**Казахстан / СНГ**, **Европа**, **Азия**, **Австралия**, **Worldwide**), статусам и совпадению 70%+.
+* **Фильтры и табы:** при открытии по умолчанию активен фильтр **«Новые»**; карточки и вкладки отказов/архива скрыты; счётчики показаны на табах, включая **«Топ 70%+»** и **«ATS компании»**; поиск, фильтрация по регионам (**Казахстан / СНГ**, **Европа**, **Азия**, **Австралия**, **Worldwide**), статусам и совпадению 70%+.
 * Встроенный генератор Cover Letter под стек кандидата.
 
 > 💡 **Как обновить HTML после правок в трекере:** выполните команду `.venv/bin/python main.py digest`. Она за 3 секунды считает статусы и заметки из `job_tracker.md`, обновит базу, разгрузит архив и перегенерирует `digest.html`.

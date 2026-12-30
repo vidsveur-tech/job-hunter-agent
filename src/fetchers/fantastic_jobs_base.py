@@ -37,7 +37,7 @@ class FantasticJobsBaseFetcher(BaseJobFetcher):
     def _build_params(self) -> Dict[str, str]:
         params = {
             "time_frame": "24h",
-            "limit": "100",
+            "limit": "10",
             "description_format": "text",
             "ai_work_arrangement": "Remote OK,Remote Solely",
             "organization_agency": "exclude",

@@ -315,6 +315,35 @@ def test_rescore_all_jobs_single_transaction(tmp_path: Path) -> None:
     assert all(j.match_score == 99 for j in after_fail)
 
 
+def test_rescore_all_jobs_auto_archives_filtered(tmp_path: Path) -> None:
+    db = JobDatabase(tmp_path / "jobs.db")
+    j_new_zero = _make_job(external_id="n0", title="QA", company="C1", match_score=50, status=JobStatus.NEW)
+    j_post_zero = _make_job(external_id="p0", title="QA", company="C2", match_score=50, status=JobStatus.POSTPONED)
+    j_applied_zero = _make_job(external_id="a0", title="QA", company="C3", match_score=50, status=JobStatus.APPLIED)
+    j_new_ok = _make_job(external_id="n1", title="QA", company="C4", match_score=50, status=JobStatus.NEW)
+    for j in (j_new_zero, j_post_zero, j_applied_zero, j_new_ok):
+        db.save_or_update_job(j)
+
+    class _ZeroSomeScorer:
+        def score_job(self, job: JobPosting) -> JobPosting:
+            if job.external_id in {"n0", "p0", "a0"}:
+                job.match_score = 0
+                job.custom_notes = "Отфильтровано: тест"
+            else:
+                job.match_score = 75
+            return job
+
+    db.rescore_all_jobs(_ZeroSomeScorer())
+
+    by_ext = {j.external_id: j for j in db.get_all_jobs(min_score=0)}
+    assert by_ext["n0"].status == JobStatus.ARCHIVED
+    assert by_ext["n0"].custom_notes == "Отфильтровано: тест"
+    assert by_ext["p0"].status == JobStatus.ARCHIVED
+    assert by_ext["a0"].status == JobStatus.APPLIED
+    assert by_ext["n1"].status == JobStatus.NEW
+    assert by_ext["n1"].match_score == 75
+
+
 def test_backup_database_daily_dedup_and_rotation(tmp_path: Path) -> None:
     db = JobDatabase(tmp_path / "jobs.db")
     job = _make_job(external_id="backup-1", title="Backup QA", company="SafeCo", match_score=88)

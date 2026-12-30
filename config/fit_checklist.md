@@ -17,8 +17,10 @@
 - **`reject` (ТОЛЬКО при явном ограничении):**
   - Прямые ограничения на страну ≠ Португалия: *«UK only»*, *«Singapore only»*, *«Poland only»*, *«must reside in X»*, *«only candidates based in X»*, *«work permit / right to work in X»*, *«local hire only»*, *«no visa sponsorship»* (когда требуется локальное оформление в стране X).
 - **`fit` (НЕ отправлять в `maybe`):**
-  - Просто указана конкретная страна (`Poland`, `Kyrgyzstan`, `Armenia`, `India` и т.п.) без упоминания обязательного резидентства, разрешения на работу или запрета B2B/remote.
+  - Просто указана конкретная страна (`Poland`, `Kyrgyzstan`, `Armenia` и т.п.) без упоминания обязательного резидентства, разрешения на работу или запрета B2B/remote.
   - Явно указано `Worldwide`, `Remote from anywhere`, `EU/EMEA remote`, `Portugal`.
+- **`maybe` (особый случай — Таиланд):**
+  - **Thailand**: подходит только если предоставляют **спонсорство визы** (`visa sponsorship`). Без упоминания визы или при локальной вилке в THB — помечай `maybe` с пометкой *«нужно уточнить visa sponsorship»*; при явном `no visa sponsorship` / `local hire only` — `reject`.
 
 ## 2. Формат работы (`format`)
 - **`reject`:**

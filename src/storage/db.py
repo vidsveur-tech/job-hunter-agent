@@ -297,9 +297,11 @@ class JobDatabase:
             cursor.execute("DELETE FROM jobs WHERE id = ?", (job_id,))
             return cursor.rowcount > 0
 
-    def rescore_all_jobs(self, scorer) -> int:
+    def rescore_all_jobs(self, scorer, auto_archive_filtered: bool = True) -> int:
         """
         Пересчитывает Match Score, навыки и регионы для всех вакансий в БД.
+        При auto_archive_filtered=True отсеянные (match_score == 0) вакансии
+        в статусах NEW/POSTPONED автоматически переводятся в ARCHIVED.
         """
         with self._connection() as conn:
             cursor = conn.cursor()
@@ -308,12 +310,20 @@ class JobDatabase:
             updates = []
             for job in all_jobs:
                 scored_job = scorer.score_job(job)
+                if (
+                    auto_archive_filtered
+                    and scored_job.match_score == 0
+                    and scored_job.status in (JobStatus.NEW, JobStatus.POSTPONED)
+                ):
+                    scored_job.status = JobStatus.ARCHIVED
                 updates.append((
                     scored_job.match_score,
                     json.dumps(scored_job.matched_skills, ensure_ascii=False),
                     json.dumps(scored_job.missing_skills, ensure_ascii=False),
                     scored_job.region_category,
                     scored_job.region_label,
+                    scored_job.status.value,
+                    scored_job.custom_notes,
                     scored_job.id,
                 ))
             cursor.executemany("""
@@ -322,7 +332,9 @@ class JobDatabase:
                     matched_skills = ?,
                     missing_skills = ?,
                     region_category = ?,
-                    region_label = ?
+                    region_label = ?,
+                    status = ?,
+                    custom_notes = ?
                 WHERE id = ?
             """, updates)
             return len(updates)

@@ -203,7 +203,7 @@ DISALLOWED_LANG_PATTERNS: Dict[str, str] = {
 }
 
 # Паттерны грейдов Junior / Intern
-JUNIOR_TITLE_PATTERN: str = r"\b(?:junior|jun|джуниор|джун|младший|intern|стажер|стажёр|trainee|ученик)\b"
+JUNIOR_TITLE_PATTERN: str = r"\b(?:junior|jun|джуниор|джун|младший|intern|internship|стажер|стажёр|стажировк\w*|trainee|traineeship|ученик)\b"
 JUNIOR_DESC_PATTERNS: List[str] = [
     r"\b(?:grade|грейд|level|уровень|позиция|position)\s*[:—\-]\s*(?:junior|jun|джуниор|джун|intern|стажер|стажёр|trainee|ученик)\b",
     r"\b(?:junior|trainee|intern)\s+(?:qa|aqa|tester|тестировщик|инженер|engineer|разработчик|developer)\b",
@@ -266,6 +266,7 @@ HIGH_ENGLISH_PENALTY_RE: Pattern[str] = re.compile(
 )
 _CYRILLIC_RE: Pattern[str] = re.compile(r"[а-яёА-ЯЁ]")
 _LATIN_RE: Pattern[str] = re.compile(r"[a-zA-Z]")
+_HEBREW_RE: Pattern[str] = re.compile(r"[\u0590-\u05FF]")
 
 
 def is_russian_text(text: str) -> bool:
@@ -307,6 +308,8 @@ def detect_non_en_ru_language(text: str) -> Optional[str]:
         return None
     if is_russian_text(text):
         return None
+    if len(_HEBREW_RE.findall(text)) >= 20:
+        return "he"
     words = [w.lower() for w in _WORD_RE.findall(text[:2000])]
     if len(words) < 15:
         return None
